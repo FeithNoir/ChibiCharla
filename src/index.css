@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  /* 60% Dominant: Warm paper surfaces */
+  --papel: #fbf3e7;
+  --papel-sombra: #f4e3c8;
+  --papel-claro: #fffaf2;
+
+  /* 30% Secondary: Navy bar, lavender own bubbles, warm espresso ink */
+  --marino: #303551;
+  --marino-profundo: #23273e;
+  --lavanda: #c1c4e8;
+  --lavanda-sombra: #9ea3d6;
+  --contorno: #3a2520;
+  --contorno-suave: #784d46;
+
+  /* 10% Accent: Mustard CTA, olive online status, purple highlights, blush */
+  --mostaza: #e3a642;
+  --mostaza-sombra: #c4823a;
+  --oliva: #78815a;
+  --morado: #755b85;
+  --rubor: #f3a299;
+
+  /* Storybook rounded typography without runtime CDN */
+  --font-display: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Quicksand", "Nunito", system-ui, -apple-system, sans-serif;
+  --font-body: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI Rounded", system-ui, -apple-system, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100dvh;
+    width: 100%;
+    overflow: hidden;
+    background-color: var(--papel);
+    color: var(--contorno);
+    font-family: var(--font-body);
+    font-size: 16px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overscroll-behavior: none;
+  }
+
+  button,
+  input,
+  textarea {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--mostaza);
+    outline-offset: 2px;
+  }
+}
+
+/* Tactile storybook button press (compositor-only transform) */
+.chibi-btn {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), background-color 140ms ease, opacity 140ms ease;
+}
+
+.chibi-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.chibi-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Subtle custom scrollbars for creator item grid and chat log */
+.chibi-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--contorno-suave) transparent;
+}
+
+.chibi-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.chibi-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chibi-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(120, 77, 70, 0.35);
+  border-radius: 9999px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chibi-btn {
+    transition: none;
+  }
+}

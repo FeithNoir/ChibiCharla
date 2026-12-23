@@ -1,0 +1,401 @@
+import http from 'http';
+import path from 'path';
+import fs from 'fs';
+import { randomUUID } from 'crypto';
+import express from 'express';
+import { WebSocket, WebSocketServer } from 'ws';
+import {
+  type PlayerSnapshot,
+  type ServerMessage,
+  ClientMessageSchema,
+  MAX_ROOM_PLAYERS,
+  REALTIME_PROTOCOL_VERSION,
+} from './src/realtime/protocol';
+import { CHIBI_CHARLA_MANIFEST } from './src/character-core/manifest/manifest';
+import { normalizeAppearance } from './src/character-core/rules/wardrobe-rules';
+
+interface ClientRecord {
+  id: string;
+  ws: WebSocket;
+  room: string | null;
+  player: PlayerSnapshot | null;
+  lastChatAt: number;
+  chatWindowTimestamps: number[];
+  lastMoveAt: number;
+  moveWindowTimestamps: number[];
+  lastLookAt: number;
+  lastEmoteAt: number;
+}
+
+/**
+ * STRICT ZERO-PERSISTENCE IN-MEMORY ROOM STATE.
+ * No database, no files, no cookies, no persistent chat logs.
+ * When a room empties, it is immediately deleted from memory.
+ */
+const rooms = new Map<string, Map<string, ClientRecord>>();
+
+function getOrCreateRoom(code: string): Map<string, ClientRecord> {
+  let room = rooms.get(code);
+  if (!room) {
+    room = new Map();
+    rooms.set(code, room);
+  }
+  return room;
+}
+
+function sendJson(ws: WebSocket, msg: ServerMessage): void {
+  if (ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify(msg));
+  }
+}
+
+function broadcastToRoom(
+  roomCode: string,
+  msg: ServerMessage,
+  excludeId?: string
+): void {
+  const room = rooms.get(roomCode);
+  if (!room) return;
+  const serialized = JSON.stringify(msg);
+  for (const client of room.values()) {
+    if (excludeId && client.id === excludeId) continue;
+    if (client.ws.readyState === WebSocket.OPEN) {
+      client.ws.send(serialized);
+    }
+  }
+}
+
+function allocateUniqueNick(room: Map<string, ClientRecord>, desiredNick: string): string {
+  const existing = new Set<string>();
+  for (const c of room.values()) {
+    if (c.player) existing.add(c.player.nick.toLowerCase());
+  }
+  if (!existing.has(desiredNick.toLowerCase())) return desiredNick;
+  let suffix = 2;
+  while (suffix < 200) {
+    const candidate = `${desiredNick} (${suffix})`;
+    if (!existing.has(candidate.toLowerCase())) return candidate;
+    suffix++;
+  }
+  return `${desiredNick} (${Math.floor(Math.random() * 900 + 100)})`;
+}
+
+function findAvailableSiblingRoom(baseRoom: string): string {
+  const stripped = baseRoom.replace(/-\d+$/, '');
+  for (let i = 2; i <= 50; i++) {
+    const candidate = `${stripped}-${i}`;
+    const r = rooms.get(candidate);
+    if (!r || r.size < MAX_ROOM_PLAYERS) return candidate;
+  }
+  return `${stripped}-${Math.floor(Math.random() * 90 + 10)}`;
+}
+
+function removeClientFromRoom(record: ClientRecord): void {
+  const roomCode = record.room;
+  if (!roomCode) return;
+  const room = rooms.get(roomCode);
+  record.room = null;
+  record.player = null;
+  if (!room) return;
+
+  room.delete(record.id);
+  broadcastToRoom(roomCode, {
+    v: REALTIME_PROTOCOL_VERSION,
+    type: 'presence_leave',
+    id: record.id,
+  });
+
+  if (room.size === 0) {
+    rooms.delete(roomCode);
+  }
+}
+
+async function startServer() {
+  const app = express();
+  const server = http.createServer(app);
+  const wss = new WebSocketServer({
+    server,
+    path: '/ws',
+    maxPayload: 16 * 1024, // 16 KB strict payload ceiling
+  });
+
+  // Minimal ephemeral health endpoint (no chat/user data ever exposed)
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, mode: 'ephemeral' });
+  });
+
+  wss.on('connection', (ws) => {
+    const record: ClientRecord = {
+      id: randomUUID(),
+      ws,
+      room: null,
+      player: null,
+      lastChatAt: 0,
+      chatWindowTimestamps: [],
+      lastMoveAt: 0,
+      moveWindowTimestamps: [],
+      lastLookAt: 0,
+      lastEmoteAt: 0,
+    };
+
+    ws.on('message', (rawData) => {
+      if (typeof rawData !== 'string' && !Buffer.isBuffer(rawData)) return;
+      let parsedJson: unknown;
+      try {
+        parsedJson = JSON.parse(rawData.toString('utf8'));
+      } catch {
+        return;
+      }
+
+      const validated = ClientMessageSchema.safeParse(parsedJson);
+      if (!validated.success) return;
+
+      const msg = validated.data;
+      const now = Date.now();
+
+      if (msg.type === 'ping') {
+        sendJson(ws, {
+          v: REALTIME_PROTOCOL_VERSION,
+          type: 'pong',
+          t: msg.t,
+          serverTime: now,
+        });
+        return;
+      }
+
+      if (msg.type === 'join') {
+        if (record.room) removeClientFromRoom(record);
+        const room = getOrCreateRoom(msg.room);
+
+        if (room.size >= MAX_ROOM_PLAYERS) {
+          sendJson(ws, {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'room_full',
+            room: msg.room,
+            suggestedRoom: findAvailableSiblingRoom(msg.room),
+            capacity: MAX_ROOM_PLAYERS,
+          });
+          return;
+        }
+
+        // Normalize appearance via shared R10 wardrobe rules
+        const normalizedLook = normalizeAppearance(msg.look, CHIBI_CHARLA_MANIFEST);
+        const uniqueNick = allocateUniqueNick(room, msg.nick);
+        const player: PlayerSnapshot = {
+          id: record.id,
+          nick: uniqueNick,
+          look: normalizedLook,
+          x: msg.x,
+          y: msg.y,
+          tx: msg.x,
+          ty: msg.y,
+          facing: msg.facing ?? 'right',
+          emote: null,
+          joinedAt: now,
+        };
+
+        record.room = msg.room;
+        record.player = player;
+        room.set(record.id, record);
+
+        const players: PlayerSnapshot[] = [];
+        for (const c of room.values()) {
+          if (c.player) players.push(c.player);
+        }
+
+        sendJson(ws, {
+          v: REALTIME_PROTOCOL_VERSION,
+          type: 'welcome',
+          selfId: record.id,
+          selfNick: uniqueNick,
+          room: msg.room,
+          players,
+          serverTime: now,
+          capacity: MAX_ROOM_PLAYERS,
+        });
+
+        broadcastToRoom(
+          msg.room,
+          {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'presence_join',
+            player,
+          },
+          record.id
+        );
+        return;
+      }
+
+      // Drop all gameplay/chat events from sockets absent from room Presence
+      if (!record.room || !record.player) return;
+
+      if (msg.type === 'move') {
+        // Anti-spam: max 10 moves/sec
+        record.moveWindowTimestamps = record.moveWindowTimestamps.filter((t) => now - t < 1000);
+        if (record.moveWindowTimestamps.length >= 12) {
+          return;
+        }
+        record.moveWindowTimestamps.push(now);
+        record.lastMoveAt = now;
+
+        record.player.x = msg.x;
+        record.player.y = msg.y;
+        record.player.tx = msg.tx;
+        record.player.ty = msg.ty;
+        record.player.facing = msg.facing;
+        if (record.player.emote === 'sit') {
+          record.player.emote = null;
+        }
+
+        broadcastToRoom(
+          record.room,
+          {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'move',
+            from: record.id,
+            x: msg.x,
+            y: msg.y,
+            tx: msg.tx,
+            ty: msg.ty,
+            facing: msg.facing,
+            sentAt: msg.sentAt,
+          },
+          record.id
+        );
+        return;
+      }
+
+      if (msg.type === 'chat') {
+        // Anti-spam: max 1 chat / 800ms, max 6 / 10s
+        if (now - record.lastChatAt < 800) {
+          sendJson(ws, {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'rate_limited',
+            action: 'chat',
+            retryAfterMs: 800 - (now - record.lastChatAt),
+          });
+          return;
+        }
+        record.chatWindowTimestamps = record.chatWindowTimestamps.filter((t) => now - t < 10000);
+        if (record.chatWindowTimestamps.length >= 6) {
+          const oldest = record.chatWindowTimestamps[0];
+          sendJson(ws, {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'rate_limited',
+            action: 'chat',
+            retryAfterMs: Math.max(500, 10000 - (now - oldest)),
+          });
+          return;
+        }
+        record.lastChatAt = now;
+        record.chatWindowTimestamps.push(now);
+
+        broadcastToRoom(record.room, {
+          v: REALTIME_PROTOCOL_VERSION,
+          type: 'chat',
+          from: record.id,
+          nick: record.player.nick,
+          text: msg.text,
+          at: now,
+        });
+        return;
+      }
+
+      if (msg.type === 'emote') {
+        if (now - record.lastEmoteAt < 450) {
+          sendJson(ws, {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'rate_limited',
+            action: 'emote',
+            retryAfterMs: 450 - (now - record.lastEmoteAt),
+          });
+          return;
+        }
+        record.lastEmoteAt = now;
+        record.player.emote = msg.emote === 'stand' ? null : msg.emote;
+
+        broadcastToRoom(record.room, {
+          v: REALTIME_PROTOCOL_VERSION,
+          type: 'emote',
+          from: record.id,
+          emote: msg.emote,
+          at: now,
+        });
+        return;
+      }
+
+      if (msg.type === 'look') {
+        // Anti-spam: max 1 look swap / 2s
+        if (now - record.lastLookAt < 2000) {
+          sendJson(ws, {
+            v: REALTIME_PROTOCOL_VERSION,
+            type: 'rate_limited',
+            action: 'look',
+            retryAfterMs: 2000 - (now - record.lastLookAt),
+          });
+          return;
+        }
+        record.lastLookAt = now;
+        const normalizedLook = normalizeAppearance(msg.look, CHIBI_CHARLA_MANIFEST);
+        record.player.look = normalizedLook;
+
+        broadcastToRoom(record.room, {
+          v: REALTIME_PROTOCOL_VERSION,
+          type: 'look',
+          from: record.id,
+          look: normalizedLook,
+        });
+      }
+    });
+
+    ws.on('close', () => {
+      removeClientFromRoom(record);
+    });
+
+    ws.on('error', () => {
+      removeClientFromRoom(record);
+    });
+  });
+
+  // Periodic WebSocket keepalive heartbeat so idle tabs stay clean
+  const heartbeat = setInterval(() => {
+    for (const client of wss.clients) {
+      if (client.readyState === WebSocket.OPEN) {
+        client.ping();
+      }
+    }
+  }, 25000);
+  wss.on('close', () => clearInterval(heartbeat));
+
+  const isProd = process.env.NODE_ENV === 'production';
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const publicDir = path.resolve(process.cwd(), 'public');
+
+  if (fs.existsSync(publicDir)) {
+    app.use(express.static(publicDir, { maxAge: '1h' }));
+  }
+
+  if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else if (fs.existsSync(distDir)) {
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+  }
+
+  const port = Number(process.env.PORT || 3000);
+  server.listen(port, '0.0.0.0', () => {
+    console.log(`ChibiCharla ephemeral server listening on http://0.0.0.0:${port}`);
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start ChibiCharla server:', err);
+  process.exit(1);
+});
