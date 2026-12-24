@@ -104,14 +104,11 @@ export function CharacterCreator({
   );
   const tabRule = manifest.categories[activeTab];
 
-  // Pre-compute thumbnails once from frame (0,0) using real base silhouette when loaded
+  // Pre-compute thumbnails once from frame (0,0) using real loaded PNG sheets when available
   const thumbnails = useMemo(() => {
     const map: Record<string, string> = {};
-    const provider = baker.getProvider();
-    const realBase = baker.getRealBaseCanvas();
-    const mode = realBase ? 'aligned-to-real-base' : 'fallback';
     for (const item of tabItems) {
-      map[item.id] = provider.getItemThumbnail(item.category, item.assetKey, mode, realBase);
+      map[item.id] = baker.getItemThumbnail(item);
     }
     return map;
   }, [baker, tabItems, assetsVersion]);

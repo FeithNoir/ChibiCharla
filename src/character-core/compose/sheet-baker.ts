@@ -114,6 +114,92 @@ export class CharacterSheetBaker {
     return this.provider;
   }
 
+  /**
+   * Generate a crisp 112×112 thumbnail for a manifest item, cropping frame (0,0)
+   * from the real loaded PNG sprite sheet when available, or falling back to the
+   * procedural sheet automatically.
+   */
+  getItemThumbnail(item: ManifestItem): string {
+    const spec = this.provider.getSpec();
+    const realBase = this.getRealBaseCanvas(spec);
+    const mode = realBase ? 'aligned-to-real-base' : 'fallback';
+    const realLayer = item.assetUrl ? this.imageLoader.getCanvas(item.assetUrl, spec) : null;
+
+    if (!realLayer) {
+      return this.provider.getItemThumbnail(item.category, item.assetKey, mode, realBase);
+    }
+
+    const thumb = document.createElement('canvas');
+    thumb.width = 112;
+    thumb.height = 112;
+    const ctx = thumb.getContext('2d');
+    if (!ctx) return '';
+
+    const scale = spec.frameWidth / 448;
+    // Frame (0,0) smart focal crop in logical 448×378 space
+    let cropX = 118;
+    let cropY = 48;
+    let cropW = 212;
+    let cropH = 212;
+    if (item.category === 'eyes' || item.category === 'mouth') {
+      cropX = 152;
+      cropY = 92;
+      cropW = 140;
+      cropH = 124;
+    } else if (item.category === 'hair') {
+      cropX = 114;
+      cropY = 26;
+      cropW = 220;
+      cropH = 210;
+    } else if (item.category === 'shoes') {
+      cropX = 156;
+      cropY = 250;
+      cropW = 136;
+      cropH = 124;
+    } else if (item.category === 'bottom') {
+      cropX = 142;
+      cropY = 196;
+      cropW = 164;
+      cropH = 164;
+    } else if (item.category === 'top') {
+      cropX = 142;
+      cropY = 160;
+      cropW = 164;
+      cropH = 150;
+    }
+
+    if (realBase && item.category !== 'body') {
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      ctx.drawImage(
+        realBase,
+        cropX * scale,
+        cropY * scale,
+        cropW * scale,
+        cropH * scale,
+        4,
+        4,
+        104,
+        104
+      );
+      ctx.restore();
+    }
+
+    ctx.drawImage(
+      realLayer,
+      cropX * scale,
+      cropY * scale,
+      cropW * scale,
+      cropH * scale,
+      4,
+      4,
+      104,
+      104
+    );
+
+    return thumb.toDataURL('image/png');
+  }
+
   getCacheStats(): { entries: number; maxEntries: number; totalBakes: number } {
     return {
       entries: this.cache.size,
