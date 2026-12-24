@@ -9,9 +9,11 @@ import {
 
 export const SelectableCategorySchema = z.enum([
   'hair',
+  'head',
   'eyes',
   'mouth',
   'top',
+  'hands',
   'bottom',
   'shoes',
 ]);
@@ -23,17 +25,21 @@ export const LayerCategorySchema = z.enum([
   'bottom',
   'shoes',
   'top',
+  'hands',
   'eyes',
   'mouth',
   'hair',
+  'head',
 ]);
 
 export const CharacterColorsSchema = z
   .object({
     skin: z.string().min(1).max(32).optional(),
     hair: z.string().min(1).max(32).optional(),
+    head: z.string().min(1).max(32).optional(),
     eyes: z.string().min(1).max(32).optional(),
     top: z.string().min(1).max(32).optional(),
+    hands: z.string().min(1).max(32).optional(),
     bottom: z.string().min(1).max(32).optional(),
     shoes: z.string().min(1).max(32).optional(),
   })
@@ -44,7 +50,9 @@ export const CharacterAppearanceSchema = z.object({
   eyes: z.string().min(1).max(40),
   mouth: z.string().min(1).max(40),
   hair: z.string().min(1).max(40).nullable(),
+  head: z.string().min(1).max(40).nullable().optional(),
   top: z.string().min(1).max(40),
+  hands: z.string().min(1).max(40).nullable().optional(),
   bottom: z.string().min(1).max(40),
   shoes: z.string().min(1).max(40).nullable(),
   onepiece: z.string().min(1).max(40).nullable().optional(),
@@ -67,14 +75,16 @@ export const DEFAULT_APPEARANCE: CharacterAppearance = {
   eyes: 'eyes-1',
   mouth: 'mouth-1',
   hair: 'hair-1',
+  head: null,
   top: 'top-1',
+  hands: null,
   bottom: 'bottom-1',
   shoes: 'shoes-1',
 };
 
 /**
- * Manifest representing all 17 RGBA layered sprite sheets in CustomCharacterAssets:
- * 1 body + 2 underwear + 2 bottoms + 2 shoes + 2 tops + 3 eyes + 2 mouths + 3 hair = 17.
+ * Manifest representing all 21 RGBA layered sprite sheets in /public/assets:
+ * 1 body + 2 underwear + 3 bottoms + 2 shoes + 3 tops + 1 hands + 3 eyes + 2 mouths + 3 hair + 1 head = 21.
  */
 export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
   version: 1,
@@ -84,9 +94,11 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
     underwearBottom: { required: true, selectable: false, allowNone: false, label: 'Base Bottom' },
     underwearTop: { required: true, selectable: false, allowNone: false, label: 'Base Top' },
     hair: { required: false, selectable: true, allowNone: true, label: 'Hair' },
+    head: { required: false, selectable: true, allowNone: true, label: 'Head' },
     eyes: { required: true, selectable: true, allowNone: false, label: 'Eyes' },
     mouth: { required: true, selectable: true, allowNone: false, label: 'Mouth' },
     top: { required: true, selectable: true, allowNone: false, label: 'Top' },
+    hands: { required: false, selectable: true, allowNone: true, label: 'Hands' },
     bottom: { required: true, selectable: true, allowNone: false, label: 'Bottom' },
     shoes: { required: false, selectable: true, allowNone: true, label: 'Shoes' },
   },
@@ -242,8 +254,45 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       conflictsWith: ['onepiece'],
       description: 'Cozy pullover hoodie with drawstrings',
     },
+    {
+      id: 'top-3',
+      label: 'Café Maid Top',
+      category: 'top',
+      assetKey: 'top-maid-vest.png',
+      assetUrl: '/assets/tops/top-3-sprite-sheet.png',
+      colorSwatch: '#303551',
+      tags: ['top', 'maid', 'cafe'],
+      conflictsWith: ['onepiece'],
+      description: 'Ruffled maid blouse with dark corset vest and cuffs',
+    },
 
-    // Bottoms (2 real RGBA sprite sheets — required; procedural fallback)
+    // Hands (1 real RGBA sprite sheet + optional None)
+    {
+      id: 'hands-1',
+      label: 'Ruffled Cuffs',
+      category: 'hands',
+      assetKey: 'hands-maid-cuffs.png',
+      assetUrl: '/assets/hands/hands-1-sprite-sheet.png',
+      colorSwatch: '#E8E9F0',
+      tags: ['hands', 'maid', 'cafe'],
+      conflictsWith: [],
+      description: 'White ruffled wrist cuffs for any outfit',
+    },
+
+    // Head (1 real RGBA sprite sheet + optional None)
+    {
+      id: 'head-1',
+      label: 'Maid Headband',
+      category: 'head',
+      assetKey: 'head-maid-band.png',
+      assetUrl: '/assets/head/head-1-sprite-sheet.png',
+      colorSwatch: '#FBF3E7',
+      tags: ['head', 'maid', 'cafe'],
+      conflictsWith: [],
+      description: 'Frilled café headband that sits atop hair',
+    },
+
+    // Bottoms (3 real RGBA sprite sheets — required; procedural fallback)
     {
       id: 'bottom-1',
       label: 'Pleated Skirt',
@@ -265,6 +314,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       tags: ['bottom', 'pants'],
       conflictsWith: ['onepiece'],
       description: 'Olive utility pants with cuffed hems and pockets',
+    },
+    {
+      id: 'bottom-3',
+      label: 'Café Maid Skirt',
+      category: 'bottom',
+      assetKey: 'bottom-maid-apron.png',
+      assetUrl: '/assets/bottom/bottom-3-sprite-sheet.png',
+      colorSwatch: '#272C40',
+      tags: ['bottom', 'skirt', 'maid', 'cafe'],
+      conflictsWith: ['onepiece'],
+      description: 'Ruffled skirt with crisp white apron and bow',
     },
 
     // Shoes (2 real RGBA sprite sheets + optional Barefoot; procedural fallback)
@@ -306,7 +366,7 @@ export function getItemById(manifest: CharacterManifest, id: string | null | und
 }
 
 export function countVisibleCombinations(manifest: CharacterManifest): number {
-  const categories = ['hair', 'eyes', 'mouth', 'top', 'bottom', 'shoes'] as const;
+  const categories = ['hair', 'head', 'eyes', 'mouth', 'top', 'hands', 'bottom', 'shoes'] as const;
   return categories.reduce((acc, cat) => {
     const items = getItemsForCategory(manifest, cat).length;
     const options = manifest.categories[cat].allowNone ? items + 1 : items;

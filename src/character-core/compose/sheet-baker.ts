@@ -35,12 +35,16 @@ function resolveLayerItem(
       return getItemById(manifest, appearance.shoes) ?? null;
     case 'top':
       return getItemById(manifest, appearance.top) ?? null;
+    case 'hands':
+      return getItemById(manifest, appearance.hands) ?? null;
     case 'eyes':
       return getItemById(manifest, appearance.eyes) ?? null;
     case 'mouth':
       return getItemById(manifest, appearance.mouth) ?? null;
     case 'hair':
       return getItemById(manifest, appearance.hair) ?? null;
+    case 'head':
+      return getItemById(manifest, appearance.head) ?? null;
   }
 }
 
@@ -50,10 +54,14 @@ function categoryToColorSlot(category: LayerCategory): ColorSlot | null {
       return 'skin';
     case 'hair':
       return 'hair';
+    case 'head':
+      return 'head';
     case 'eyes':
       return 'eyes';
     case 'top':
       return 'top';
+    case 'hands':
+      return 'hands';
     case 'bottom':
       return 'bottom';
     case 'shoes':
@@ -249,6 +257,16 @@ export class CharacterSheetBaker {
       cropY = 160;
       cropW = 164;
       cropH = 150;
+    } else if (item.category === 'head') {
+      cropX = 136;
+      cropY = 16;
+      cropW = 176;
+      cropH = 156;
+    } else if (item.category === 'hands') {
+      cropX = 144;
+      cropY = 196;
+      cropW = 160;
+      cropH = 144;
     }
 
     if (realBase && item.category !== 'body') {

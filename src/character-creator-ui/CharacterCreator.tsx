@@ -34,9 +34,11 @@ type CreatorTabId = 'skin' | SelectableCategory;
 const CREATOR_TABS: readonly { id: CreatorTabId; label: string }[] = [
   { id: 'skin', label: 'Skin' },
   { id: 'hair', label: 'Hair' },
+  { id: 'head', label: 'Head' },
   { id: 'eyes', label: 'Eyes' },
   { id: 'mouth', label: 'Mouth' },
   { id: 'top', label: 'Top' },
+  { id: 'hands', label: 'Hands' },
   { id: 'bottom', label: 'Bottom' },
   { id: 'shoes', label: 'Shoes' },
 ];
@@ -319,7 +321,7 @@ export function CharacterCreator({
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{comboCount} outfits</span>
           <span aria-hidden="true">·</span>
-          <span>9 baked layers</span>
+          <span>{bakedSheet.layerCount} baked layers</span>
         </div>
 
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
@@ -557,17 +559,25 @@ export function CharacterCreator({
                     type="button"
                     onClick={() => handleSelectItem(null)}
                     className={`cc-btn cc-card min-h-[118px] sm:min-h-[124px] ${
-                      appearance[selectableTab] === null ? 'cc-card-selected' : 'cc-card-idle'
+                      (appearance[selectableTab] ?? null) === null
+                        ? 'cc-card-selected'
+                        : 'cc-card-idle'
                     }`}
                   >
                     <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 border-dashed border-[var(--contorno-suave)]/45 flex items-center justify-center text-xs font-bold text-[var(--contorno-suave)]">
                       None
                     </div>
                     <span className="text-sm font-bold text-[var(--contorno)]">
-                      {selectableTab === 'shoes' ? 'Barefoot' : 'No Hair'}
+                      {selectableTab === 'shoes'
+                        ? 'Barefoot'
+                        : selectableTab === 'head'
+                          ? 'No Headpiece'
+                          : selectableTab === 'hands'
+                            ? 'No Cuffs'
+                            : 'No Hair'}
                     </span>
                     <span className="text-xs text-[var(--contorno-suave)]">
-                      {appearance[selectableTab] === null ? 'Selected' : 'Optional'}
+                      {(appearance[selectableTab] ?? null) === null ? 'Selected' : 'Optional'}
                     </span>
                   </button>
                 )}

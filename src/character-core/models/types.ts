@@ -7,11 +7,21 @@ export type LayerCategory =
   | 'bottom'
   | 'shoes'
   | 'top'
+  | 'hands'
   | 'eyes'
   | 'mouth'
-  | 'hair';
+  | 'hair'
+  | 'head';
 
-export type SelectableCategory = 'hair' | 'eyes' | 'mouth' | 'top' | 'bottom' | 'shoes';
+export type SelectableCategory =
+  | 'hair'
+  | 'head'
+  | 'eyes'
+  | 'mouth'
+  | 'top'
+  | 'hands'
+  | 'bottom'
+  | 'shoes';
 
 export type AnimationState = 'idle' | 'walk' | 'wave' | 'celebrate' | 'sit';
 
@@ -26,9 +36,11 @@ export const LAYER_ORDER: Record<LayerCategory, number> = {
   bottom: 30,
   shoes: 40,
   top: 50,
+  hands: 55,
   eyes: 60,
   mouth: 70,
   hair: 80,
+  head: 90,
 };
 
 export const ORDERED_LAYERS: readonly LayerCategory[] = (
@@ -118,7 +130,9 @@ export interface CharacterAppearance {
   eyes: string;
   mouth: string;
   hair: string | null;
+  head?: string | null;
   top: string;
+  hands?: string | null;
   bottom: string;
   shoes: string | null;
   onepiece?: string | null;

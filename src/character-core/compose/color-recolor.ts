@@ -69,9 +69,11 @@ export function applySelectiveRecolor(
   let refL = 0.52;
   if (slot === 'skin') refL = 0.84;
   else if (slot === 'hair') refL = itemId === 'hair-3' ? 0.38 : itemId === 'hair-2' ? 0.76 : 0.65;
-  else if (slot === 'top') refL = itemId === 'top-1' ? 0.72 : 0.5;
-  else if (slot === 'bottom') refL = itemId === 'bottom-1' ? 0.32 : 0.37;
+  else if (slot === 'top') refL = itemId === 'top-1' ? 0.72 : itemId === 'top-3' ? 0.21 : 0.5;
+  else if (slot === 'bottom') refL = itemId === 'bottom-1' ? 0.32 : itemId === 'bottom-3' ? 0.18 : 0.37;
   else if (slot === 'shoes') refL = itemId === 'shoes-1' ? 0.34 : 0.39;
+  else if (slot === 'head') refL = 0.82;
+  else if (slot === 'hands') refL = 0.8;
 
   const hairOutlineCut = itemId === 'hair-3' ? 0.19 : 0.22;
   const isSkin = slot === 'skin';
@@ -80,9 +82,14 @@ export function applySelectiveRecolor(
   const isTop = slot === 'top';
   const isBottom = slot === 'bottom';
   const isShoes = slot === 'shoes';
+  const isHead = slot === 'head';
+  const isHands = slot === 'hands';
   const isTop1 = itemId === 'top-1';
   const isTop2 = itemId === 'top-2';
+  const isTop3 = itemId === 'top-3';
+  const isBottom3 = itemId === 'bottom-3';
   const isShoes1 = itemId === 'shoes-1';
+  const minMaxC = isTop3 || isBottom3 ? 28 : isHead || isHands ? 36 : 52;
   const skinLumScale = useTargetL < 0.55 ? 0.72 : 0.92;
   const inv255 = 1 / 255;
   const len = d.length;
@@ -96,7 +103,7 @@ export function applySelectiveRecolor(
 
     // Fast integer early-out for crisp dark ink outlines
     const maxC = r > g ? (r > b ? r : b) : g > b ? g : b;
-    if (maxC < 52) continue;
+    if (maxC < minMaxC) continue;
 
     const minC = r < g ? (r < b ? r : b) : g < b ? g : b;
     const sumC = maxC + minC;
@@ -137,22 +144,44 @@ export function applySelectiveRecolor(
       newS = isGloss ? useTargetS * 0.4 : clamp01(s * 0.2 + useTargetS * 0.8);
       weight = w * (isGloss ? 0.65 : baseStrength);
     } else if (isTop) {
-      if (l < 0.22) continue;
-      if (isTop1 && l > 0.84 && s < 0.2) continue;
-      if (isTop2 && l > 0.72 && s < 0.25) continue;
-      weight = (l < 0.29 ? (l - 0.22) / 0.07 : 1) * baseStrength;
-      newL = clamp01(useTargetL + (l - refL) * 0.86);
-      newS = clamp01(s * 0.2 + useTargetS * 0.8);
+      if (isTop3) {
+        // Preserve pure black ink outlines and crisp white maid blouse & ruffled cuffs
+        if (l < 0.1 || (l > 0.68 && s < 0.25)) continue;
+        weight = (l < 0.15 ? (l - 0.1) / 0.05 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.9);
+        newS = clamp01(s * 0.15 + useTargetS * 0.85);
+      } else {
+        if (l < 0.22) continue;
+        if (isTop1 && l > 0.84 && s < 0.2) continue;
+        if (isTop2 && l > 0.72 && s < 0.25) continue;
+        weight = (l < 0.29 ? (l - 0.22) / 0.07 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.86);
+        newS = clamp01(s * 0.2 + useTargetS * 0.8);
+      }
     } else if (isBottom) {
-      if (l < 0.19) continue;
-      weight = (l < 0.26 ? (l - 0.19) / 0.07 : 1) * baseStrength;
-      newL = clamp01(useTargetL + (l - refL) * 0.88);
-      newS = clamp01(s * 0.2 + useTargetS * 0.8);
+      if (isBottom3) {
+        // Preserve pure black ink outlines and crisp white maid apron & lace trim
+        if (l < 0.09 || (l > 0.7 && s < 0.26)) continue;
+        weight = (l < 0.14 ? (l - 0.09) / 0.05 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.92);
+        newS = clamp01(s * 0.15 + useTargetS * 0.85);
+      } else {
+        if (l < 0.19) continue;
+        weight = (l < 0.26 ? (l - 0.19) / 0.07 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.88);
+        newS = clamp01(s * 0.2 + useTargetS * 0.8);
+      }
     } else if (isShoes) {
       if (l < 0.2) continue;
       if (isShoes1 && l > 0.74 && s < 0.26) continue;
       weight = (l < 0.27 ? (l - 0.2) / 0.07 : 1) * baseStrength;
       newL = clamp01(useTargetL + (l - refL) * 0.88);
+      newS = clamp01(s * 0.2 + useTargetS * 0.8);
+    } else if (isHead || isHands) {
+      // Preserve dark ink outlines; tint white/lavender frills smoothly
+      if (l < 0.14) continue;
+      weight = (l < 0.2 ? (l - 0.14) / 0.06 : 1) * baseStrength;
+      newL = clamp01(useTargetL + (l - refL) * 0.85);
       newS = clamp01(s * 0.2 + useTargetS * 0.8);
     } else {
       continue;
