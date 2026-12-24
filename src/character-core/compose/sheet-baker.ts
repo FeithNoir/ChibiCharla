@@ -123,7 +123,9 @@ export class CharacterSheetBaker {
     const spec = this.provider.getSpec();
     const realBase = this.getRealBaseCanvas(spec);
     const mode = realBase ? 'aligned-to-real-base' : 'fallback';
-    const realLayer = item.assetUrl ? this.imageLoader.getCanvas(item.assetUrl, spec) : null;
+    const realLayer = item.assetUrl
+      ? this.imageLoader.getCanvas(item.assetUrl, spec, item.frameTransform)
+      : null;
 
     if (!realLayer) {
       return this.provider.getItemThumbnail(item.category, item.assetKey, mode, realBase);
@@ -252,7 +254,7 @@ export class CharacterSheetBaker {
 
         let layerSheet: HTMLCanvasElement | null = null;
         if (item.assetUrl) {
-          layerSheet = this.imageLoader.getCanvas(item.assetUrl, spec);
+          layerSheet = this.imageLoader.getCanvas(item.assetUrl, spec, item.frameTransform);
         }
 
         if (!layerSheet) {

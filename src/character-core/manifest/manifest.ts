@@ -200,10 +200,11 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       category: 'mouth',
       assetKey: 'mouth-kitty.png',
       assetUrl: '/assets/mouths/mouth-2-sprite-sheet.png',
+      frameTransform: { scale: 0.44, offsetY: 8 },
       colorSwatch: '#D46A7E',
       tags: ['mouth'],
       conflictsWith: [],
-      description: 'Playful toothy grin with cheerful open laugh',
+      description: 'Playful toothy grin fitted to chibi face',
     },
 
     // Tops (2 real RGBA sprite sheets — required; procedural fallback)
@@ -230,12 +231,13 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Cozy pullover hoodie with drawstrings',
     },
 
-    // Bottoms (2 sheets — required)
+    // Bottoms (2 real RGBA sprite sheets — required; procedural fallback)
     {
       id: 'bottom-1',
       label: 'Pleated Skirt',
       category: 'bottom',
       assetKey: 'bottom-pleated-skirt.png',
+      assetUrl: '/assets/bottom/bottom-1-sprite-sheet.png',
       colorSwatch: '#303551',
       tags: ['bottom', 'skirt'],
       conflictsWith: ['onepiece'],
@@ -246,10 +248,11 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       label: 'Cargo Pants',
       category: 'bottom',
       assetKey: 'bottom-cargo-pants.png',
+      assetUrl: '/assets/bottom/bottom-2-sprite-sheet.png',
       colorSwatch: '#78815A',
       tags: ['bottom', 'pants'],
       conflictsWith: ['onepiece'],
-      description: 'Olive utility pants with side pockets',
+      description: 'Olive utility pants with cuffed hems and pockets',
     },
 
     // Shoes (2 real RGBA sprite sheets + optional Barefoot; procedural fallback)

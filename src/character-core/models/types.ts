@@ -69,6 +69,15 @@ export const HALF_SHEET_SPEC: SpriteGridSpec = {
   footOffsetY: 182,
 };
 
+export interface ManifestItemFrameTransform {
+  /** Scale factor applied around each frame's visible bounding-box center (1 = unchanged). */
+  scale: number;
+  /** Optional horizontal nudge in logical 448×378 frame coordinates. */
+  offsetX?: number;
+  /** Optional vertical nudge in logical 448×378 frame coordinates. */
+  offsetY?: number;
+}
+
 export interface ManifestItem {
   id: string;
   label: string;
@@ -76,6 +85,8 @@ export interface ManifestItem {
   assetKey: string;
   /** Optional real sprite-sheet URL served from /public/assets (falls back to procedural sheet on error). */
   assetUrl?: string;
+  /** Optional per-frame scale & offset fix applied strictly in memory when baking/rendering. */
+  frameTransform?: ManifestItemFrameTransform;
   colorSwatch: string;
   tags: string[];
   conflictsWith: string[];
