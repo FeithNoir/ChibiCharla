@@ -182,26 +182,28 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Bright violet-blue eyes with sparkling highlights',
     },
 
-    // Mouth (2 sheets — required)
+    // Mouth (2 real RGBA sprite sheets — required; procedural fallback)
     {
       id: 'mouth-1',
       label: 'Warm Smile',
       category: 'mouth',
       assetKey: 'mouth-smile.png',
+      assetUrl: '/assets/mouths/mouth-1-sprite-sheet.png',
       colorSwatch: '#E07A74',
       tags: ['mouth'],
       conflictsWith: [],
-      description: 'Gentle happy smile across every animation',
+      description: 'Sweet gentle smile with happy open laugh',
     },
     {
       id: 'mouth-2',
-      label: 'Kitty Grin',
+      label: 'Sharp Grin',
       category: 'mouth',
       assetKey: 'mouth-kitty.png',
+      assetUrl: '/assets/mouths/mouth-2-sprite-sheet.png',
       colorSwatch: '#D46A7E',
       tags: ['mouth'],
       conflictsWith: [],
-      description: 'Playful storybook smile with cheer open mouth',
+      description: 'Playful toothy grin with cheerful open laugh',
     },
 
     // Tops (2 sheets — required)

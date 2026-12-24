@@ -136,12 +136,21 @@ export class CharacterSheetBaker {
     if (!ctx) return '';
 
     const scale = spec.frameWidth / 448;
-    // Frame (0,0) smart focal crop in logical 448×378 space
+    // Use frame (2,0) for mouths so subtle closed smiles read clearly in thumbnails
+    const srcFrameX = 0;
+    const srcFrameY = item.category === 'mouth' ? spec.frameHeight * 2 : 0;
+
+    // Smart focal crop in logical 448×378 space
     let cropX = 118;
     let cropY = 48;
     let cropW = 212;
     let cropH = 212;
-    if (item.category === 'eyes' || item.category === 'mouth') {
+    if (item.category === 'mouth') {
+      cropX = 156;
+      cropY = 112;
+      cropW = 132;
+      cropH = 120;
+    } else if (item.category === 'eyes') {
       cropX = 152;
       cropY = 92;
       cropW = 140;
@@ -173,8 +182,8 @@ export class CharacterSheetBaker {
       ctx.globalAlpha = 0.28;
       ctx.drawImage(
         realBase,
-        cropX * scale,
-        cropY * scale,
+        srcFrameX + cropX * scale,
+        srcFrameY + cropY * scale,
         cropW * scale,
         cropH * scale,
         4,
@@ -187,8 +196,8 @@ export class CharacterSheetBaker {
 
     ctx.drawImage(
       realLayer,
-      cropX * scale,
-      cropY * scale,
+      srcFrameX + cropX * scale,
+      srcFrameY + cropY * scale,
       cropW * scale,
       cropH * scale,
       4,
