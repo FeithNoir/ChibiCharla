@@ -253,10 +253,17 @@ export class CharacterSheetBaker {
       cropW = 220;
       cropH = 210;
     } else if (item.category === 'shoes') {
-      cropX = 156;
-      cropY = 250;
-      cropW = 136;
-      cropH = 124;
+      if (item.id === 'shoes-6') {
+        cropX = 172;
+        cropY = 302;
+        cropW = 104;
+        cropH = 74;
+      } else {
+        cropX = 156;
+        cropY = 250;
+        cropW = 136;
+        cropH = 124;
+      }
     } else if (item.category === 'bottom') {
       cropX = 142;
       cropY = 196;
@@ -278,6 +285,11 @@ export class CharacterSheetBaker {
         cropY = 10;
         cropW = 336;
         cropH = 186;
+      } else if (item.id === 'head-3') {
+        cropX = 152;
+        cropY = 104;
+        cropW = 136;
+        cropH = 112;
       } else {
         cropX = 136;
         cropY = 16;

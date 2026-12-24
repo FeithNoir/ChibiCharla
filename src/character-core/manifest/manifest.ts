@@ -87,8 +87,8 @@ export const DEFAULT_APPEARANCE: CharacterAppearance = {
 };
 
 /**
- * Manifest representing all 25 RGBA layered sprite sheets in /public/assets:
- * 1 body + 2 underwear + 3 bottoms + 2 shoes + 1 one-piece + 3 tops + 2 hands + 3 eyes + 2 mouths + 4 hair + 2 head = 25.
+ * Manifest representing all 28 RGBA layered sprite sheets in /public/assets:
+ * 1 body + 2 underwear + 3 bottoms + 3 shoes + 1 one-piece + 3 tops + 2 hands + 3 eyes + 2 mouths + 5 hair + 3 head = 28.
  */
 export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
   version: 1,
@@ -141,7 +141,7 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       conflictsWith: [],
     },
 
-    // Hair (4 real RGBA sprite sheets + optional None; procedural fallback)
+    // Hair (5 real RGBA sprite sheets + optional None; procedural fallback)
     {
       id: 'hair-1',
       label: 'Honey Blonde',
@@ -185,6 +185,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       tags: ['hair', 'warm', 'long'],
       conflictsWith: [],
       description: 'Sweeping layered waves with soft parted bangs',
+    },
+    {
+      id: 'hair-6',
+      label: 'Espresso Bob',
+      category: 'hair',
+      assetKey: 'hair-espresso-bob.png',
+      assetUrl: '/assets/female-hairstyles/hair-6-sprite-sheet.png',
+      colorSwatch: '#544342',
+      tags: ['hair', 'short', 'cafe'],
+      conflictsWith: [],
+      description: 'Short layered espresso bob with soft side tufts',
     },
 
     // Eyes (3 real RGBA sprite sheets — required, includes blinks & winks; procedural fallback)
@@ -319,7 +330,7 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Sleek elbow-length tea gloves',
     },
 
-    // Head (2 real RGBA sprite sheets + optional None)
+    // Head (3 real RGBA sprite sheets + optional None)
     {
       id: 'head-1',
       label: 'Maid Headband',
@@ -341,6 +352,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       tags: ['head', 'hat', 'summer', 'cafe'],
       conflictsWith: [],
       description: 'Wide-brimmed white hat with coral ribbon',
+    },
+    {
+      id: 'head-3',
+      label: 'Slim Glasses',
+      category: 'head',
+      assetKey: 'head-slim-glasses.png',
+      assetUrl: '/assets/head/head-3-sprite-sheet.png',
+      colorSwatch: '#4A3A40',
+      tags: ['head', 'glasses', 'cafe'],
+      conflictsWith: [],
+      description: 'Classic rectangular glasses with clear lenses',
     },
 
     // Bottoms (3 real RGBA sprite sheets — required; procedural fallback)
@@ -378,7 +400,7 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Ruffled skirt with crisp white apron and bow',
     },
 
-    // Shoes (2 real RGBA sprite sheets + optional Barefoot; procedural fallback)
+    // Shoes (3 real RGBA sprite sheets + optional Barefoot; procedural fallback)
     {
       id: 'shoes-1',
       label: 'Navy Sneakers',
@@ -400,6 +422,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       tags: ['shoes'],
       conflictsWith: [],
       description: 'Warm lace-up leather ankle boots',
+    },
+    {
+      id: 'shoes-6',
+      label: 'Café Heels',
+      category: 'shoes',
+      assetKey: 'shoes-heels.png',
+      assetUrl: '/assets/shoes/shoes-6-sprite-sheet.png',
+      colorSwatch: '#2B2B30',
+      tags: ['shoes', 'heels', 'cafe'],
+      conflictsWith: [],
+      description: 'Sleek heeled pumps with low silhouette',
     },
   ],
 };
