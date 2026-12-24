@@ -10,9 +10,11 @@ import {
   Hand,
   LogOut,
   MessageSquare,
+  Music2,
   Send,
   Shirt,
   Sparkles,
+  Stamp,
   Users,
   Volume2,
   VolumeX,
@@ -48,6 +50,7 @@ import {
 } from './room-config';
 import { DiagOverlay, type DiagMetrics } from '../diagnostics/DiagOverlay';
 import { soundFx } from '../shared/ui/sound-fx';
+import { CAFE_STAMPS, LoyaltyStampModal } from './LoyaltyStampModal';
 
 interface LiveBubble {
   text: string;
@@ -187,6 +190,11 @@ export function ChatRoom({
   const [rateNotice, setRateNotice] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [muted, setMuted] = useState(soundFx.isMuted());
+  const [lofiPlaying, setLofiPlaying] = useState(soundFx.isLofiPlaying());
+  const [stampModalOpen, setStampModalOpen] = useState(false);
+  const [stampCardNumber, setStampCardNumber] = useState(1);
+  const [collectedStamps, setCollectedStamps] = useState<string[]>(['welcome']);
+  const [stampUnseen, setStampUnseen] = useState(false);
   const [isSitting, setIsSitting] = useState(false);
   const [dpadOpen, setDpadOpen] = useState(false);
   const [diagMetrics, setDiagMetrics] = useState<DiagMetrics>({
@@ -219,6 +227,24 @@ export function ChatRoom({
   connStateRef.current = connState;
   const frameCounterRef = useRef({ count: 0, lastAt: performance.now(), fps: 60 });
   const rateTimerRef = useRef<number | null>(null);
+  const collectedStampsRef = useRef<Set<string>>(new Set(['welcome']));
+  const stampModalOpenRef = useRef(false);
+  stampModalOpenRef.current = stampModalOpen;
+  const chatSentCountRef = useRef(0);
+  const walkStepsRef = useRef(0);
+
+  // Sync lo-fi state & stop ambient synth cleanly when leaving the room
+  useEffect(() => {
+    const unsub = soundFx.onLofiChange((playing) => {
+      setLofiPlaying(playing);
+    });
+    return () => {
+      unsub();
+      soundFx.stopLofi();
+    };
+  }, []);
+
+  const portraitSheet = useMemo(() => baker.bake(appearance), [baker, appearance]);
 
   // Load room backdrop image cleanly
   useEffect(() => {
@@ -257,6 +283,42 @@ export function ChatRoom({
 
   const pushChatLine = (item: ChatLogItem) => {
     setChatLog((prev) => [...prev.slice(-49), item]);
+  };
+
+  const awardStamp = (stampId: string) => {
+    const set = collectedStampsRef.current;
+    if (set.has(stampId)) return;
+    const def = CAFE_STAMPS.find((s) => s.id === stampId);
+    if (!def) return;
+    set.add(stampId);
+    const nextList = Array.from(set);
+    setCollectedStamps(nextList);
+    const completed = nextList.length >= CAFE_STAMPS.length;
+    soundFx.playStamp(completed);
+    if (!stampModalOpenRef.current) {
+      setStampUnseen(true);
+    }
+    showNotice(
+      completed
+        ? `Stamp card complete! Open Stamps for your Tea Ticket!`
+        : `Stamp earned: ${def.title} (${nextList.length}/${CAFE_STAMPS.length})`,
+      2600
+    );
+  };
+
+  const handleOpenStampCard = () => {
+    setStampModalOpen(true);
+    setStampUnseen(false);
+    soundFx.playPop();
+  };
+
+  const handleStartFreshCard = () => {
+    collectedStampsRef.current = new Set(['welcome']);
+    chatSentCountRef.current = 0;
+    walkStepsRef.current = 0;
+    setCollectedStamps(['welcome']);
+    setStampCardNumber((n) => n + 1);
+    soundFx.playStamp(false);
   };
 
   // Connect WebSocket transport & wire ephemeral room events
@@ -953,6 +1015,10 @@ export function ChatRoom({
     lastSentPosRef.current = { x: self.x, y: self.y };
     lastMoveSentRef.current = performance.now();
     transportRef.current?.sendMove(self.x, self.y, clamped.x, clamped.y, self.facing);
+    walkStepsRef.current += 1;
+    if (walkStepsRef.current >= 4) {
+      awardStamp('regular');
+    }
   };
 
   const triggerEmote = (emote: EmoteType) => {
@@ -961,11 +1027,20 @@ export function ChatRoom({
     const now = performance.now();
     self.anim = emote === 'stand' ? 'idle' : emote;
     self.animStartedAt = now;
-    if (emote === 'sit') setIsSitting(true);
+    if (emote === 'sit') {
+      setIsSitting(true);
+      awardStamp('sit');
+    }
     if (emote === 'stand') setIsSitting(false);
-    if (emote === 'wave') soundFx.playChime('wave');
-    else if (emote === 'celebrate') soundFx.playChime('celebrate');
-    else soundFx.playPop();
+    if (emote === 'wave') {
+      soundFx.playChime('wave');
+      awardStamp('wave');
+    } else if (emote === 'celebrate') {
+      soundFx.playChime('celebrate');
+      awardStamp('jump');
+    } else {
+      soundFx.playPop();
+    }
     transportRef.current?.sendEmote(emote);
   };
 
@@ -979,6 +1054,12 @@ export function ChatRoom({
     if (!clean) return;
     transportRef.current?.sendChat(clean);
     setChatText('');
+    chatSentCountRef.current += 1;
+    const sent = chatSentCountRef.current;
+    if (sent >= 1) awardStamp('chat-1');
+    if (sent >= 2) awardStamp('chat-2');
+    if (sent >= 4) awardStamp('chat-4');
+    if (sent >= 6) awardStamp('regular');
   };
 
   const handleCopyInvite = async () => {
@@ -990,6 +1071,17 @@ export function ChatRoom({
       window.setTimeout(() => setCopiedLink(false), 1800);
     } catch {
       showNotice(`Share room code: ${roomCode}`);
+    }
+  };
+
+  const handleToggleLofi = () => {
+    const nowPlaying = soundFx.toggleLofi();
+    setLofiPlaying(nowPlaying);
+    setMuted(soundFx.isMuted());
+    if (nowPlaying) {
+      showNotice('Lo-fi café synth on', 1800);
+    } else {
+      soundFx.playPop();
     }
   };
 
@@ -1086,6 +1178,38 @@ export function ChatRoom({
           >
             <Shirt className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Outfit</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenStampCard}
+            className="relative cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-2.5 text-xs"
+            aria-label={`Open loyalty stamp card (${collectedStamps.length} of ${CAFE_STAMPS.length})`}
+            title="Café stamp card"
+          >
+            <Stamp className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[var(--mostaza)]" />
+            <span className="hidden sm:inline tabular-nums">
+              {collectedStamps.length}/{CAFE_STAMPS.length}
+            </span>
+            {stampUnseen && (
+              <span
+                className="w-2 h-2 rounded-full bg-[var(--mostaza)] border border-[var(--marino)] absolute top-1 right-1"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleLofi}
+            className={`cc-btn cc-btn-icon text-xs ${
+              lofiPlaying
+                ? 'bg-[var(--mostaza)] text-[var(--contorno)] border border-[var(--contorno)]'
+                : 'cc-btn-ghost'
+            }`}
+            aria-label={lofiPlaying ? 'Turn off cozy lo-fi music' : 'Play cozy lo-fi music'}
+            aria-pressed={lofiPlaying}
+            title={lofiPlaying ? 'Stop lo-fi synth' : 'Play cozy lo-fi synth'}
+          >
+            <Music2 className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -1389,6 +1513,17 @@ export function ChatRoom({
           </button>
         </form>
       </footer>
+
+      <LoyaltyStampModal
+        open={stampModalOpen}
+        nickname={nickname.trim() || 'Guest'}
+        roomCode={roomCode}
+        cardNumber={stampCardNumber}
+        collectedIds={collectedStamps}
+        portraitSheet={portraitSheet}
+        onClose={() => setStampModalOpen(false)}
+        onStartFreshCard={handleStartFreshCard}
+      />
     </div>
   );
 }
