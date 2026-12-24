@@ -87,8 +87,8 @@ export const DEFAULT_APPEARANCE: CharacterAppearance = {
 };
 
 /**
- * Manifest representing all 24 RGBA layered sprite sheets in /public/assets:
- * 1 body + 2 underwear + 3 bottoms + 2 shoes + 1 one-piece + 3 tops + 2 hands + 3 eyes + 2 mouths + 3 hair + 2 head = 24.
+ * Manifest representing all 25 RGBA layered sprite sheets in /public/assets:
+ * 1 body + 2 underwear + 3 bottoms + 2 shoes + 1 one-piece + 3 tops + 2 hands + 3 eyes + 2 mouths + 4 hair + 2 head = 25.
  */
 export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
   version: 1,
@@ -141,7 +141,7 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       conflictsWith: [],
     },
 
-    // Hair (3 real RGBA sprite sheets + optional None; procedural fallback)
+    // Hair (4 real RGBA sprite sheets + optional None; procedural fallback)
     {
       id: 'hair-1',
       label: 'Honey Blonde',
@@ -174,6 +174,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       tags: ['hair', 'sway'],
       conflictsWith: [],
       description: 'High plum ponytail that sways with movement',
+    },
+    {
+      id: 'hair-5',
+      label: 'Long Waves',
+      category: 'hair',
+      assetKey: 'hair-long-waves.png',
+      assetUrl: '/assets/female-hairstyles/hair-5-sprite-sheet.png',
+      colorSwatch: '#F0BC66',
+      tags: ['hair', 'warm', 'long'],
+      conflictsWith: [],
+      description: 'Sweeping layered waves with soft parted bangs',
     },
 
     // Eyes (3 real RGBA sprite sheets — required, includes blinks & winks; procedural fallback)

@@ -488,7 +488,7 @@ export function CharacterCreator({
                 </span>
                 {activePalette.map((swatch) => {
                   const selected = activeColorId === swatch.id;
-                  const isDark = ['#384468', '#373F63', '#4A3128', '#633C29', '#6B493A', '#6D5278', '#6E4530', '#5A6778', '#755B94'].includes(swatch.hex);
+                  const isDark = ['#2B2B30', '#384468', '#373F63', '#4A3128', '#633C29', '#6B493A', '#6D5278', '#6E4530', '#5A6778', '#755B94'].includes(swatch.hex);
                   return (
                     <button
                       key={swatch.id}

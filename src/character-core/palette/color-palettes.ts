@@ -41,6 +41,7 @@ export const HAIR_PALETTES: readonly ColorSwatch[] = [
   { id: 'lavender', label: 'Plum Mist', hex: '#7D6393', targetLightness: 0.48, saturation: 0.28 },
   { id: 'sage', label: 'Matcha Sage', hex: '#6E8564', targetLightness: 0.48, saturation: 0.25 },
   { id: 'navy', label: 'Midnight Navy', hex: '#384468', targetLightness: 0.34, saturation: 0.32 },
+  { id: 'black', label: 'Ink Black', hex: '#2B2B30', targetLightness: 0.22, saturation: 0.08 },
 ];
 
 export const EYE_PALETTES: readonly ColorSwatch[] = [
@@ -66,6 +67,7 @@ export const CLOTHING_PALETTES: readonly ColorSwatch[] = [
   { id: 'navy', label: 'Cafe Navy', hex: '#373F63', targetLightness: 0.33, saturation: 0.32 },
   { id: 'plum', label: 'Fig Plum', hex: '#6D5278', targetLightness: 0.4, saturation: 0.26 },
   { id: 'espresso', label: 'Cocoa', hex: '#6B493A', targetLightness: 0.36, saturation: 0.32 },
+  { id: 'black', label: 'Ink Black', hex: '#2B2B30', targetLightness: 0.21, saturation: 0.08 },
 ];
 
 export const PALETTES_BY_SLOT: Record<ColorSlot, readonly ColorSwatch[]> = {
