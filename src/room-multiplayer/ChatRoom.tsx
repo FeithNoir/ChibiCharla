@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
   Copy,
+  Gamepad2,
   Hand,
   LogOut,
   MessageSquare,
@@ -183,6 +188,7 @@ export function ChatRoom({
   const [copiedLink, setCopiedLink] = useState(false);
   const [muted, setMuted] = useState(soundFx.isMuted());
   const [isSitting, setIsSitting] = useState(false);
+  const [dpadOpen, setDpadOpen] = useState(false);
   const [diagMetrics, setDiagMetrics] = useState<DiagMetrics>({
     fps: 60,
     playerCount: 1,
@@ -551,31 +557,44 @@ export function ChatRoom({
     };
   });
 
-  // Main 2D Canvas Simulation & Rendering Loop (Y-sorted characters + speech bubble overlay)
+  // Main 2D Canvas Simulation & Rendering Loop (Y-sorted characters + off-screen culling + mobile 30fps cap)
   useEffect(() => {
     let rafId = 0;
     let lastNow = performance.now();
+    let lastRenderAt = 0;
     let lastDiagUpdate = performance.now();
+    const isMobileLike =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches);
+    const frameIntervalMs = isMobileLike ? 33 : 0;
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastNow = performance.now();
+        lastRenderAt = 0;
+      } else {
+        keysPressedRef.current.clear();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
 
     const tick = (now: number) => {
+      // Keep simulation quiet and skip canvas work while tab is hidden
+      if (document.hidden) {
+        lastNow = now;
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+
       const dt = Math.min(0.08, Math.max(0, (now - lastNow) / 1000));
       lastNow = now;
-
-      // FPS tracker
-      const fc = frameCounterRef.current;
-      fc.count++;
-      if (now - fc.lastAt >= 500) {
-        fc.fps = Math.round((fc.count * 1000) / (now - fc.lastAt));
-        fc.count = 0;
-        fc.lastAt = now;
-      }
 
       const entities = entitiesRef.current;
       const self = entities.get(selfIdRef.current);
       const sendHz = entities.size > 12 ? 5 : 10;
       const sendIntervalMs = 1000 / sendHz;
 
-      // Keyboard movement for local player
+      // Keyboard / Touch D-pad movement for local player
       if (self) {
         const keys = keysPressedRef.current;
         let dx = 0;
@@ -607,7 +626,7 @@ export function ChatRoom({
             transportRef.current?.sendMove(self.x, self.y, self.tx, self.ty, self.facing);
           }
         } else {
-          // Click-to-walk movement toward target
+          // Click/tap-to-walk movement toward target
           const dtx = self.tx - self.x;
           const dty = self.ty - self.y;
           const dist = Math.hypot(dtx, dty);
@@ -675,6 +694,22 @@ export function ChatRoom({
         }
       }
 
+      // Throttle canvas painting to ~30fps on mobile/touch devices
+      if (frameIntervalMs > 0 && now - lastRenderAt < frameIntervalMs) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
+      lastRenderAt = now;
+
+      // FPS tracker (rendered frames)
+      const fc = frameCounterRef.current;
+      fc.count++;
+      if (now - fc.lastAt >= 500) {
+        fc.fps = Math.round((fc.count * 1000) / (now - fc.lastAt));
+        fc.count = 0;
+        fc.lastAt = now;
+      }
+
       // Render Canvas
       const canvas = canvasRef.current;
       if (canvas) {
@@ -700,7 +735,6 @@ export function ChatRoom({
             if (bgLoadedRef.current && bgImageRef.current) {
               ctx.drawImage(bgImageRef.current, vp.ox, vp.oy, vp.rw, vp.rh);
             } else {
-              // Lightweight cozy wall/floor placeholder while image loads
               ctx.fillStyle = '#FBF3E7';
               ctx.fillRect(0, 0, cw, ch * 0.63);
               ctx.fillStyle = '#D9B17E';
@@ -739,12 +773,27 @@ export function ChatRoom({
             for (const entity of sorted) {
               const px = vp.ox + entity.x * vp.rw;
               const py = vp.oy + entity.y * vp.rh;
-              // Gentle perspective depth scaling (slightly larger near front edge)
               const depthScale = 0.88 + Math.max(0, entity.y - 0.64) * 0.65;
               const charH = Math.max(82, Math.min(185, vp.rh * 0.23 * depthScale));
+
+              // Off-screen culling: skip drawing entities completely outside viewport bounds
+              const halfW = charH * 0.55;
+              const inView =
+                px + halfW >= 0 &&
+                px - halfW <= cw &&
+                py + 44 >= 0 &&
+                py - charH * 1.2 <= ch;
+
+              if (!inView) {
+                // Keep bubble-bearing entities near edges eligible for bubble pass only if close
+                if (entity.bubble && px + 240 >= 0 && px - 240 <= cw && py - charH < ch + 80) {
+                  charPositions.push({ entity, px, py, charH });
+                }
+                continue;
+              }
+
               const frame = getFrameForState(entity.anim, now - entity.animStartedAt);
 
-              // Simple soft ellipse ground shadow
               const jumpShrink = entity.anim === 'celebrate' && frame.col === 2 ? 0.7 : 1;
               ctx.beginPath();
               ctx.ellipse(
@@ -761,7 +810,6 @@ export function ChatRoom({
                 : 'rgba(58, 37, 32, 0.2)';
               ctx.fill();
 
-              // Subtle ground ring under self so you always spot yourself in a crowded room
               if (entity.isSelf) {
                 ctx.beginPath();
                 ctx.ellipse(px, py + 2, charH * 0.27, charH * 0.065, 0, 0, Math.PI * 2);
@@ -770,7 +818,6 @@ export function ChatRoom({
                 ctx.stroke();
               }
 
-              // 1 drawImage call per player per frame!
               drawBakedCharacterFrame(
                 ctx,
                 entity.baked,
@@ -785,10 +832,11 @@ export function ChatRoom({
               charPositions.push({ entity, px, py, charH });
             }
 
-            // Overlay Pass 1: Clean Nickname Labels beneath feet
+            // Overlay Pass 1: Clean Nickname Labels beneath feet (culled to visible viewport)
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             for (const { entity, px, py } of charPositions) {
+              if (px < -80 || px > cw + 80 || py + 36 < 0 || py > ch + 20) continue;
               ctx.font = '700 13px ui-rounded, system-ui, sans-serif';
               const textW = ctx.measureText(entity.nick).width;
               const pillW = textW + 14;
@@ -816,7 +864,7 @@ export function ChatRoom({
               ctx.save();
               ctx.globalAlpha = alpha;
               ctx.font = '600 14px ui-rounded, system-ui, sans-serif';
-              const maxTextW = Math.min(220, cw * 0.55);
+              const maxTextW = Math.min(220, cw * 0.58);
               const lines = wrapCanvasText(ctx, bubble.text, maxTextW);
               let widest = 32;
               for (const l of lines) {
@@ -828,7 +876,6 @@ export function ChatRoom({
               const bw = widest + padX * 2;
               const bh = lines.length * lineH + padY * 2;
 
-              // Clamp bubble horizontally inside screen edges
               const bx = Math.max(8, Math.min(cw - bw - 8, px - bw / 2));
               const by = Math.max(8, py - charH * 0.96 - bh - 10);
 
@@ -873,7 +920,10 @@ export function ChatRoom({
     };
 
     rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [baker, roomCapacity, showDiag]);
 
   const handleCanvasPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -949,6 +999,28 @@ export function ChatRoom({
     setMuted(next);
   };
 
+  const pressDpadKey = (key: string) => {
+    keysPressedRef.current.add(key);
+  };
+
+  const releaseDpadKey = (key: string) => {
+    keysPressedRef.current.delete(key);
+  };
+
+  const releaseAllDpadKeys = () => {
+    keysPressedRef.current.delete('arrowup');
+    keysPressedRef.current.delete('arrowdown');
+    keysPressedRef.current.delete('arrowleft');
+    keysPressedRef.current.delete('arrowright');
+  };
+
+  const handleToggleDpad = () => {
+    setDpadOpen((prev) => {
+      if (prev) releaseAllDpadKeys();
+      return !prev;
+    });
+  };
+
   const statusLabel =
     connState === 'connected'
       ? 'Live'
@@ -959,27 +1031,22 @@ export function ChatRoom({
           : 'Offline';
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[var(--papel)] text-[var(--contorno)] overflow-hidden relative">
+    <div className="cc-shell relative">
       {showDiag && <DiagOverlay metrics={diagMetrics} />}
 
       {/* Slim Navy Top Bar */}
-      <header className="shrink-0 h-14 px-3 sm:px-5 flex items-center justify-between gap-3 bg-[var(--marino)] text-[var(--papel)] border-b-2 border-[var(--contorno)] z-20">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span
-            className="text-base sm:text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            ChibiCharla
-          </span>
+      <header className="cc-topbar z-20">
+        <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
+          <span className="cc-brand text-base sm:text-lg">ChibiCharla</span>
           <span className="text-[var(--lavanda)]/50 hidden sm:inline" aria-hidden="true">
             ·
           </span>
-          <span className="text-xs sm:text-sm font-semibold text-[var(--lavanda)] whitespace-nowrap truncate">
+          <span className="text-xs sm:text-sm font-semibold text-[var(--lavanda)] whitespace-nowrap truncate max-w-[90px] sm:max-w-none">
             {roomCode}
           </span>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-[var(--papel)]/90 whitespace-nowrap shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 text-xs text-[var(--papel)]/90 whitespace-nowrap shrink-0">
           <span className="flex items-center gap-1.5 font-semibold tabular-nums">
             <span
               className="w-2 h-2 rounded-full shrink-0"
@@ -999,31 +1066,31 @@ export function ChatRoom({
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
           <button
             type="button"
             onClick={handleCopyInvite}
-            className="chibi-btn h-9 px-2.5 sm:px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-[var(--papel)] hover:bg-white/10 cursor-pointer"
+            className="cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-3 text-xs"
             aria-label="Copy room invite link"
             title="Copy room invite link"
           >
-            {copiedLink ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+            {copiedLink ? <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Copy className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
             <span className="hidden sm:inline">{copiedLink ? 'Copied' : 'Invite'}</span>
           </button>
           <button
             type="button"
             onClick={onEditOutfit}
-            className="chibi-btn h-9 px-2.5 sm:px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold bg-[var(--morado)] text-white hover:opacity-95 cursor-pointer"
+            className="cc-btn cc-btn-accent px-2.5 sm:px-3"
             aria-label="Change outfit"
             title="Change outfit"
           >
-            <Shirt className="w-3.5 h-3.5" />
+            <Shirt className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Outfit</span>
           </button>
           <button
             type="button"
             onClick={handleToggleMute}
-            className="chibi-btn h-9 w-9 rounded-lg flex items-center justify-center text-[var(--papel)] hover:bg-white/10 cursor-pointer"
+            className="cc-btn cc-btn-ghost cc-btn-icon"
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
@@ -1031,10 +1098,10 @@ export function ChatRoom({
           <button
             type="button"
             onClick={onLeave}
-            className="chibi-btn h-9 px-2.5 sm:px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold text-[var(--rubor)] hover:bg-white/10 cursor-pointer"
+            className="cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-3 text-xs text-[var(--rubor)]"
             aria-label="Leave room"
           >
-            <LogOut className="w-3.5 h-3.5" />
+            <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Leave</span>
           </button>
         </div>
@@ -1060,9 +1127,87 @@ export function ChatRoom({
           <span>3 Sit</span>
         </div>
 
+        {/* Optional Compact Mobile Touch D-Pad (shown strictly on narrow/touch viewports when toggled) */}
+        {dpadOpen && (
+          <div
+            role="group"
+            aria-label="Touch movement pad"
+            className="lg:hidden absolute bottom-3 left-[max(0.75rem,var(--safe-left))] z-20 grid grid-cols-3 grid-rows-3 gap-1 p-1.5 rounded-2xl bg-[var(--papel)]/75 backdrop-blur-xs border border-[var(--contorno)]/30 shadow-md"
+          >
+            <div />
+            <button
+              type="button"
+              className="cc-dpad-btn"
+              aria-label="Walk up"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                pressDpadKey('arrowup');
+              }}
+              onPointerUp={() => releaseDpadKey('arrowup')}
+              onPointerLeave={() => releaseDpadKey('arrowup')}
+              onPointerCancel={() => releaseDpadKey('arrowup')}
+            >
+              <ChevronUp className="w-5 h-5" />
+            </button>
+            <div />
+            <button
+              type="button"
+              className="cc-dpad-btn"
+              aria-label="Walk left"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                pressDpadKey('arrowleft');
+              }}
+              onPointerUp={() => releaseDpadKey('arrowleft')}
+              onPointerLeave={() => releaseDpadKey('arrowleft')}
+              onPointerCancel={() => releaseDpadKey('arrowleft')}
+            >
+              <ChevronLeft className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              className="cc-dpad-btn bg-[var(--papel-sombra)]/90"
+              aria-label="Close touch pad"
+              onClick={handleToggleDpad}
+            >
+              <X className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              className="cc-dpad-btn"
+              aria-label="Walk right"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                pressDpadKey('arrowright');
+              }}
+              onPointerUp={() => releaseDpadKey('arrowright')}
+              onPointerLeave={() => releaseDpadKey('arrowright')}
+              onPointerCancel={() => releaseDpadKey('arrowright')}
+            >
+              <ChevronRight className="w-5 h-5" />
+            </button>
+            <div />
+            <button
+              type="button"
+              className="cc-dpad-btn"
+              aria-label="Walk down"
+              onPointerDown={(e) => {
+                e.preventDefault();
+                pressDpadKey('arrowdown');
+              }}
+              onPointerUp={() => releaseDpadKey('arrowdown')}
+              onPointerLeave={() => releaseDpadKey('arrowdown')}
+              onPointerCancel={() => releaseDpadKey('arrowdown')}
+            >
+              <ChevronDown className="w-5 h-5" />
+            </button>
+            <div />
+          </div>
+        )}
+
         {/* Transient Rate-Limit / Notice Banner */}
         {rateNotice && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-xl bg-[var(--marino)] text-[var(--papel)] text-xs font-bold shadow-md">
+          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-4 py-1.5 rounded-xl bg-[var(--marino)] text-[var(--papel)] text-xs font-bold shadow-md truncate">
             {rateNotice}
           </div>
         )}
@@ -1081,18 +1226,18 @@ export function ChatRoom({
                 Each room caps at {roomCapacity} players for smooth animations. Hop into sibling room{' '}
                 <strong className="text-[var(--contorno)]">{roomFullSuggestion}</strong> right next door.
               </p>
-              <div className="flex items-center gap-2 justify-center">
+              <div className="flex flex-wrap items-center gap-2 justify-center">
                 <button
                   type="button"
                   onClick={() => onSwitchRoom(roomFullSuggestion)}
-                  className="chibi-btn h-11 px-5 rounded-xl bg-[var(--mostaza)] text-[var(--contorno)] font-extrabold border-2 border-[var(--contorno)] cursor-pointer"
+                  className="cc-btn cc-btn-primary"
                 >
                   Join {roomFullSuggestion}
                 </button>
                 <button
                   type="button"
                   onClick={onLeave}
-                  className="chibi-btn h-11 px-4 rounded-xl bg-[var(--papel-sombra)] text-[var(--contorno)] font-bold cursor-pointer"
+                  className="cc-btn cc-btn-soft px-4 text-sm"
                 >
                   Exit
                 </button>
@@ -1105,7 +1250,7 @@ export function ChatRoom({
         {chatDrawerOpen && (
           <section
             aria-label="Recent chat messages"
-            className="absolute bottom-3 left-3 right-3 sm:left-auto sm:right-4 sm:w-80 max-h-[42dvh] rounded-2xl bg-[var(--papel-claro)]/95 border-2 border-[var(--contorno)] flex flex-col overflow-hidden shadow-lg z-20"
+            className="absolute bottom-3 left-[max(0.75rem,var(--safe-left))] right-[max(0.75rem,var(--safe-right))] sm:left-auto sm:right-4 sm:w-80 max-h-[42dvh] rounded-2xl bg-[var(--papel-claro)]/95 border-2 border-[var(--contorno)] flex flex-col overflow-hidden shadow-lg z-20"
           >
             <div className="shrink-0 px-3.5 py-2 flex items-center justify-between bg-[var(--papel-sombra)] border-b border-[var(--contorno)]/20">
               <span className="text-xs font-extrabold text-[var(--contorno)]">
@@ -1114,7 +1259,7 @@ export function ChatRoom({
               <button
                 type="button"
                 onClick={() => setChatDrawerOpen(false)}
-                className="chibi-btn h-7 w-7 rounded-lg flex items-center justify-center hover:bg-black/5 cursor-pointer"
+                className="cc-btn cc-btn-icon min-w-[36px] min-h-[36px] hover:bg-black/5"
                 aria-label="Close chat log"
               >
                 <X className="w-4 h-4" />
@@ -1122,7 +1267,7 @@ export function ChatRoom({
             </div>
             <div
               ref={chatScrollRef}
-              className="flex-1 min-h-[120px] max-h-60 overflow-y-auto p-3 flex flex-col gap-1.5 text-[15px] chibi-scroll"
+              className="flex-1 min-h-[120px] max-h-60 overflow-y-auto p-3 flex flex-col gap-1.5 text-[15px] cc-scroll"
             >
               {chatLog.length === 0 ? (
                 <p className="text-xs text-[var(--contorno-suave)]">
@@ -1135,14 +1280,12 @@ export function ChatRoom({
                     className={`text-sm leading-snug break-words ${
                       line.isSystem
                         ? 'text-xs text-[var(--contorno-suave)] italic'
-                        : line.isSelf
-                          ? 'text-[var(--contorno)]'
-                          : 'text-[var(--contorno)]'
+                        : 'text-[var(--contorno)]'
                     }`}
                   >
                     {!line.isSystem && (
                       <span
-                        className="font-extrabold mr-1.5"
+                        className="font-extrabold pr-1.5"
                         style={{
                           color: line.isSelf ? 'var(--morado)' : 'var(--marino)',
                         }}
@@ -1159,15 +1302,15 @@ export function ChatRoom({
         )}
       </main>
 
-      {/* Paper Bottom Chat & Emote Dock (touch targets >= 44px) */}
-      <footer className="shrink-0 px-3 py-2.5 sm:px-5 bg-[var(--papel)] border-t-2 border-[var(--contorno)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2 z-20">
-        {/* Thumb-reachable emotes + Chat history toggle */}
-        <div className="flex items-center gap-1.5 justify-between sm:justify-start shrink-0">
-          <div className="flex items-center gap-1.5">
+      {/* Paper Bottom Chat & Emote Dock (touch targets >= 44px, safe-area aware) */}
+      <footer className="cc-dock">
+        {/* Thumb-reachable emotes + optional mobile D-pad toggle + Chat history toggle */}
+        <div className="flex flex-wrap items-center gap-1.5 justify-between sm:justify-start shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
               onClick={() => triggerEmote('wave')}
-              className="chibi-btn min-h-[44px] px-3 rounded-xl bg-[var(--papel-sombra)] hover:bg-[var(--lavanda)]/60 border border-[var(--contorno)]/30 flex items-center gap-1.5 text-xs font-bold text-[var(--contorno)] cursor-pointer whitespace-nowrap"
+              className="cc-btn cc-btn-soft"
               title="Wave (Shortcut: 1)"
             >
               <Hand className="w-4 h-4" />
@@ -1176,7 +1319,7 @@ export function ChatRoom({
             <button
               type="button"
               onClick={() => triggerEmote('celebrate')}
-              className="chibi-btn min-h-[44px] px-3 rounded-xl bg-[var(--papel-sombra)] hover:bg-[var(--mostaza)]/45 border border-[var(--contorno)]/30 flex items-center gap-1.5 text-xs font-bold text-[var(--contorno)] cursor-pointer whitespace-nowrap"
+              className="cc-btn cc-btn-soft hover:bg-[var(--mostaza)]/45"
               title="Jump (Shortcut: 2)"
             >
               <Sparkles className="w-4 h-4" />
@@ -1185,29 +1328,43 @@ export function ChatRoom({
             <button
               type="button"
               onClick={triggerSitToggle}
-              className={`chibi-btn min-h-[44px] px-3 rounded-xl border flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
-                isSitting
-                  ? 'bg-[var(--marino)] text-[var(--papel)] border-[var(--contorno)]'
-                  : 'bg-[var(--papel-sombra)] text-[var(--contorno)] border-[var(--contorno)]/30 hover:bg-[var(--lavanda)]/60'
+              className={`cc-btn cc-btn-soft ${
+                isSitting ? 'bg-[var(--marino)] text-[var(--papel)] border-[var(--contorno)]' : ''
               }`}
               title="Sit or stand (Shortcut: 3)"
             >
               <span>{isSitting ? 'Stand' : 'Sit'}</span>
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => setChatDrawerOpen((o) => !o)}
-            className={`chibi-btn min-h-[44px] px-3 rounded-xl border flex items-center gap-1.5 text-xs font-bold cursor-pointer whitespace-nowrap ${
-              chatDrawerOpen
-                ? 'bg-[var(--lavanda)] text-[var(--contorno)] border-[var(--contorno)]'
-                : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)] border-[var(--contorno)]/30'
-            }`}
-            aria-label="Toggle chat log"
-          >
-            <MessageSquare className="w-4 h-4" />
-            <span className="hidden md:inline">Log</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleToggleDpad}
+              className={`lg:hidden cc-btn cc-btn-soft cc-btn-icon ${
+                dpadOpen
+                  ? 'bg-[var(--lavanda)] text-[var(--contorno)] border-[var(--contorno)]'
+                  : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)]'
+              }`}
+              aria-label={dpadOpen ? 'Hide touch movement pad' : 'Show touch movement pad'}
+              aria-pressed={dpadOpen}
+              title="Touch movement pad"
+            >
+              <Gamepad2 className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setChatDrawerOpen((o) => !o)}
+              className={`cc-btn cc-btn-soft ${
+                chatDrawerOpen
+                  ? 'bg-[var(--lavanda)] text-[var(--contorno)] border-[var(--contorno)]'
+                  : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)]'
+              }`}
+              aria-label="Toggle chat log"
+            >
+              <MessageSquare className="w-4 h-4" />
+              <span className="hidden md:inline">Log</span>
+            </button>
+          </div>
         </div>
 
         {/* Chat Input Form */}
@@ -1218,14 +1375,13 @@ export function ChatRoom({
             value={chatText}
             maxLength={MAX_CHAT_LENGTH}
             onChange={(e) => setChatText(e.target.value)}
-            placeholder="Say something in the café… (Enter to chat)"
-            className="flex-1 min-w-0 h-11 px-3.5 rounded-xl bg-[var(--papel-claro)] border-2 border-[var(--contorno)]/30 text-[15px] font-medium text-[var(--contorno)] placeholder:text-[var(--contorno-suave)]/60 focus:border-[var(--marino)] focus:outline-none"
+            placeholder="Say something in the café…"
+            className="cc-input flex-1"
           />
           <button
             type="submit"
             disabled={!chatText.trim()}
-            className="chibi-btn h-11 px-4 rounded-xl bg-[var(--mostaza)] text-[var(--contorno)] font-extrabold text-sm border-2 border-[var(--contorno)] flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-45"
-            style={{ boxShadow: '0 2px 0 var(--mostaza-sombra)' }}
+            className="cc-btn cc-btn-primary text-sm"
             aria-label="Send message"
           >
             <Send className="w-4 h-4" />

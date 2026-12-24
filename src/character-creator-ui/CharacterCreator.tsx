@@ -137,74 +137,102 @@ export function CharacterCreator({
     return map;
   }, [baker, tabItems, selectableTab, appearance.colors, skinColorId, assetsVersion]);
 
-  // Animated 60fps Canvas preview with foot anchor & shadow ellipse
+  // Animated Canvas preview (pauses when tab hidden, caps at 30fps on mobile, honors reduced motion)
   useEffect(() => {
     let rafId = 0;
-    const render = (now: number) => {
+    let lastRenderAt = 0;
+    const isMobileLike =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches);
+    const frameIntervalMs = isMobileLike ? 33 : 0;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const drawFrame = (now: number) => {
       const canvas = canvasRef.current;
-      if (canvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const cw = canvas.clientWidth;
-        const ch = canvas.clientHeight;
-        if (cw > 0 && ch > 0) {
-          if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-            canvas.width = Math.round(cw * dpr);
-            canvas.height = Math.round(ch * dpr);
-          }
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.save();
-            ctx.scale(dpr, dpr);
-            ctx.clearRect(0, 0, cw, ch);
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cw, ch);
 
-            const elapsed = now - animStartRef.current;
-            const currentAnim = animStateRef.current;
-            const frame = getFrameForState(currentAnim, elapsed);
+      const elapsed = prefersReducedMotion ? 0 : now - animStartRef.current;
+      const currentAnim = animStateRef.current;
+      const frame = getFrameForState(currentAnim, elapsed);
 
-            if (currentAnim === 'wave' && elapsed > 1800) {
-              animStartRef.current = now;
-            }
-            if (currentAnim === 'celebrate' && elapsed > 1500) {
-              animStartRef.current = now;
-            }
-
-            const centerX = cw / 2;
-            const footY = ch * 0.84;
-            const charHeight = Math.min(ch * 0.78, cw * 0.82);
-
-            const jumpScale = currentAnim === 'celebrate' && frame.col === 2 ? 0.72 : 1;
-            ctx.beginPath();
-            ctx.ellipse(
-              centerX,
-              footY + 2,
-              charHeight * 0.24 * jumpScale,
-              charHeight * 0.048 * jumpScale,
-              0,
-              0,
-              Math.PI * 2
-            );
-            ctx.fillStyle = 'rgba(58, 37, 32, 0.16)';
-            ctx.fill();
-
-            drawBakedCharacterFrame(
-              ctx,
-              bakedRef.current,
-              frame.row,
-              frame.col,
-              centerX,
-              footY,
-              charHeight,
-              facingRef.current
-            );
-
-            ctx.restore();
-          }
+      if (!prefersReducedMotion) {
+        if (currentAnim === 'wave' && elapsed > 1800) {
+          animStartRef.current = now;
         }
+        if (currentAnim === 'celebrate' && elapsed > 1500) {
+          animStartRef.current = now;
+        }
+      }
+
+      const centerX = cw / 2;
+      const footY = ch * 0.84;
+      const charHeight = Math.min(ch * 0.78, cw * 0.82);
+
+      const jumpScale = currentAnim === 'celebrate' && frame.col === 2 ? 0.72 : 1;
+      ctx.beginPath();
+      ctx.ellipse(
+        centerX,
+        footY + 2,
+        charHeight * 0.24 * jumpScale,
+        charHeight * 0.048 * jumpScale,
+        0,
+        0,
+        Math.PI * 2
+      );
+      ctx.fillStyle = 'rgba(58, 37, 32, 0.16)';
+      ctx.fill();
+
+      drawBakedCharacterFrame(
+        ctx,
+        bakedRef.current,
+        frame.row,
+        frame.col,
+        centerX,
+        footY,
+        charHeight,
+        facingRef.current
+      );
+
+      ctx.restore();
+    };
+
+    const render = (now: number) => {
+      if (!document.hidden && (frameIntervalMs === 0 || now - lastRenderAt >= frameIntervalMs)) {
+        lastRenderAt = now;
+        drawFrame(now);
       }
       rafId = requestAnimationFrame(render);
     };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastRenderAt = 0;
+        drawFrame(performance.now());
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    drawFrame(performance.now());
     rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, []);
 
   const handleSelectItem = (itemId: string | null) => {
@@ -270,25 +298,20 @@ export function CharacterCreator({
   const canEnter = trimmedNick.length >= 1 && trimmedNick.length <= 20;
 
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[var(--papel)] text-[var(--contorno)] overflow-hidden">
+    <div className="cc-shell">
       {/* Slim Navy Top Bar */}
-      <header className="shrink-0 h-14 px-4 lg:px-6 flex items-center justify-between gap-4 bg-[var(--marino)] text-[var(--papel)] border-b-2 border-[var(--contorno)]">
-        <div className="flex items-center gap-3 min-w-0">
+      <header className="cc-topbar">
+        <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           <button
             type="button"
             onClick={onBack}
-            className="chibi-btn h-9 px-3 rounded-lg flex items-center gap-1.5 text-sm font-semibold text-[var(--papel)] hover:bg-white/10 whitespace-nowrap shrink-0 cursor-pointer"
+            className="cc-btn cc-btn-ghost text-sm"
             aria-label="Back to welcome screen"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Back</span>
           </button>
-          <span
-            className="text-lg font-bold tracking-tight whitespace-nowrap shrink-0"
-            style={{ fontFamily: 'var(--font-display)' }}
-          >
-            ChibiCharla
-          </span>
+          <span className="cc-brand text-base sm:text-lg truncate">ChibiCharla</span>
         </div>
 
         <div className="hidden md:flex items-center gap-2 text-xs text-[var(--lavanda)] whitespace-nowrap shrink-0">
@@ -299,11 +322,11 @@ export function CharacterCreator({
           <span>9 baked layers</span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={handleToggleMute}
-            className="chibi-btn h-9 w-9 rounded-lg flex items-center justify-center text-[var(--papel)] hover:bg-white/10 cursor-pointer"
+            className="cc-btn cc-btn-ghost cc-btn-icon"
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
             title={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
@@ -313,7 +336,8 @@ export function CharacterCreator({
             type="button"
             onClick={handleExportSheet}
             disabled={exporting}
-            className="chibi-btn h-9 px-3 rounded-lg flex items-center gap-1.5 text-xs font-semibold bg-[var(--morado)] text-white hover:opacity-95 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            className="cc-btn cc-btn-accent"
+            aria-label="Export full sprite sheet"
             title="Export full 2688×1512 Woodheart Café sprite sheet"
           >
             <Download className="w-3.5 h-3.5" />
@@ -327,17 +351,17 @@ export function CharacterCreator({
         {/* LEFT: Live Animated Preview Pedestal */}
         <section
           aria-label="Character preview"
-          className="h-[40dvh] lg:h-full lg:w-[45%] shrink-0 flex flex-col justify-between p-4 lg:p-6 bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-r-2 border-[var(--contorno)] relative"
+          className="h-[34dvh] sm:h-[38dvh] lg:h-full lg:w-[45%] shrink-0 flex flex-col justify-between p-3 sm:p-4 lg:p-6 bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-r-2 border-[var(--contorno)] relative"
         >
-          <div className="flex items-center justify-between gap-2 z-10">
-            <span className="text-xs font-semibold text-[var(--contorno-suave)] whitespace-nowrap">
-              Live preview · {bakedSheet.layerCount} layers baked
+          <div className="flex items-center justify-between gap-2 z-10 min-w-0">
+            <span className="text-xs font-semibold text-[var(--contorno-suave)] whitespace-nowrap truncate">
+              Preview · {bakedSheet.layerCount} layers
             </span>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={handleRandomize}
-                className="chibi-btn h-9 px-3 rounded-lg flex items-center gap-1.5 text-xs font-bold bg-[var(--papel-claro)] text-[var(--contorno)] border border-[var(--contorno)]/40 cursor-pointer"
+                className="cc-btn cc-btn-soft bg-[var(--papel-claro)] min-h-[38px] sm:min-h-[40px]"
               >
                 <Shuffle className="w-3.5 h-3.5" />
                 <span>Randomize</span>
@@ -345,7 +369,7 @@ export function CharacterCreator({
               <button
                 type="button"
                 onClick={handleReset}
-                className="chibi-btn h-9 w-9 rounded-lg flex items-center justify-center bg-[var(--papel-claro)] text-[var(--contorno)] border border-[var(--contorno)]/40 cursor-pointer"
+                className="cc-btn cc-btn-soft cc-btn-icon bg-[var(--papel-claro)] min-h-[38px] min-w-[38px] sm:min-h-[40px] sm:min-w-[40px]"
                 aria-label="Reset outfit"
                 title="Reset outfit"
               >
@@ -361,17 +385,17 @@ export function CharacterCreator({
               aria-label="Animated layered chibi character preview"
             />
             {exportNotice && (
-              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[var(--marino)] text-[var(--papel)] text-xs font-semibold shadow-sm whitespace-nowrap">
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 px-3 py-1.5 rounded-lg bg-[var(--marino)] text-[var(--papel)] text-xs font-semibold shadow-sm whitespace-nowrap max-w-[92%] truncate">
                 {exportNotice}
               </div>
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-1.5 z-10">
+          <div className="flex items-center justify-center gap-1.5 z-10 max-w-full min-w-0">
             <div
               role="group"
               aria-label="Preview animation"
-              className="flex items-center gap-1 p-1 rounded-xl bg-[var(--papel-claro)] border border-[var(--contorno)]/25"
+              className="flex items-center gap-1 p-1 rounded-xl bg-[var(--papel-claro)] border border-[var(--contorno)]/25 overflow-x-auto max-w-full cc-scroll"
             >
               {PREVIEW_ANIMS.map((anim) => {
                 const active = previewAnim === anim.id;
@@ -380,7 +404,7 @@ export function CharacterCreator({
                     key={anim.id}
                     type="button"
                     onClick={() => handleAnimPick(anim.id)}
-                    className={`chibi-btn h-8 px-2.5 sm:px-3 rounded-lg text-xs font-bold whitespace-nowrap cursor-pointer ${
+                    className={`cc-btn min-h-[36px] px-2.5 sm:px-3 rounded-lg text-xs font-bold ${
                       active
                         ? 'bg-[var(--marino)] text-[var(--papel)]'
                         : 'text-[var(--contorno-suave)] hover:text-[var(--contorno)]'
@@ -397,7 +421,7 @@ export function CharacterCreator({
                 setFacing((f) => (f === 'right' ? 'left' : 'right'));
                 soundFx.playPop();
               }}
-              className="chibi-btn h-10 px-3 rounded-xl flex items-center gap-1.5 text-xs font-bold bg-[var(--papel-claro)] text-[var(--contorno)] border border-[var(--contorno)]/25 cursor-pointer"
+              className="cc-btn cc-btn-soft bg-[var(--papel-claro)] min-h-[40px] shrink-0"
               aria-label="Flip character direction"
             >
               <FlipHorizontal2 className="w-3.5 h-3.5" />
@@ -408,11 +432,11 @@ export function CharacterCreator({
 
         {/* RIGHT: Category Tabs + Color Swatches + Wardrobe Grid + Enter CTA */}
         <section className="flex-1 min-h-0 flex flex-col bg-[var(--papel)] overflow-hidden">
-          <div className="shrink-0 px-4 pt-3 pb-2 lg:px-6 lg:pt-5 border-b border-[var(--contorno)]/15 flex flex-col gap-2">
+          <div className="shrink-0 px-3 sm:px-4 pt-2.5 sm:pt-3 pb-2 lg:px-6 lg:pt-5 border-b border-[var(--contorno)]/15 flex flex-col gap-2">
             <div
               role="tablist"
               aria-label="Wardrobe categories"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 chibi-scroll"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 cc-scroll"
             >
               {CREATOR_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
@@ -426,11 +450,7 @@ export function CharacterCreator({
                       setActiveTab(tab.id);
                       soundFx.playPop();
                     }}
-                    className={`chibi-btn min-h-[44px] px-4 rounded-xl text-sm font-bold whitespace-nowrap shrink-0 cursor-pointer ${
-                      isActive
-                        ? 'bg-[var(--marino)] text-[var(--papel)]'
-                        : 'bg-[var(--papel-sombra)] text-[var(--contorno-suave)] hover:text-[var(--contorno)]'
-                    }`}
+                    className={`cc-btn cc-tab ${isActive ? 'cc-tab-active' : 'cc-tab-idle'}`}
                   >
                     {tab.label}
                   </button>
@@ -438,24 +458,24 @@ export function CharacterCreator({
               })}
             </div>
 
-            <div className="flex items-center justify-between text-xs text-[var(--contorno-suave)]">
-              <span className="font-semibold text-[var(--contorno)]">
+            <div className="flex items-center justify-between gap-2 text-xs text-[var(--contorno-suave)] min-w-0">
+              <span className="font-semibold text-[var(--contorno)] whitespace-nowrap">
                 {activeTab === 'skin' ? 'Base Skin Tone' : tabRule?.label}
               </span>
-              <span>
+              <span className="truncate text-right">
                 {activeTab === 'skin'
-                  ? 'Preserves outlines & warm shading'
+                  ? 'Preserves outlines & shading'
                   : tabRule?.allowNone
                     ? 'Optional · tap active to remove'
                     : activeTab === 'eyes'
-                      ? 'Preserves sclera, highlights & lashes'
+                      ? 'Preserves sclera & highlights'
                       : 'Required layer'}
               </span>
             </div>
 
             {/* Compact Café Color Swatch Strip (shown on Hair, Eyes, Top, Bottom, Shoes) */}
             {activeTab !== 'skin' && colorSlot && activePalette && (
-              <div className="flex items-center gap-2 pt-1 overflow-x-auto pb-1 chibi-scroll">
+              <div className="flex items-center gap-2 pt-1 overflow-x-auto pb-1 cc-scroll">
                 <span className="text-xs font-semibold text-[var(--contorno-suave)] shrink-0">
                   Color
                 </span>
@@ -470,11 +490,7 @@ export function CharacterCreator({
                       title={swatch.label}
                       aria-label={`${colorSlot} color: ${swatch.label}`}
                       aria-pressed={selected}
-                      className={`chibi-btn w-8 h-8 rounded-full shrink-0 flex items-center justify-center border-2 cursor-pointer ${
-                        selected
-                          ? 'border-[var(--contorno)] scale-110 shadow-sm'
-                          : 'border-[var(--contorno)]/25 hover:border-[var(--contorno)]/60'
-                      }`}
+                      className={`cc-swatch ${selected ? 'cc-swatch-active' : ''}`}
                       style={{ backgroundColor: swatch.hex }}
                     >
                       {selected ? (
@@ -496,9 +512,9 @@ export function CharacterCreator({
           </div>
 
           {/* Scrollable Skin Tone Cards OR Wardrobe Item Thumbnail Grid */}
-          <div className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6 chibi-scroll">
+          <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 lg:p-6 cc-scroll">
             {activeTab === 'skin' && activePalette ? (
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 lg:gap-4">
                 {activePalette.map((swatch) => {
                   const selected = activeColorId === swatch.id;
                   return (
@@ -507,19 +523,17 @@ export function CharacterCreator({
                       type="button"
                       onClick={() => handleSelectColor('skin', swatch.id)}
                       aria-pressed={selected}
-                      className={`chibi-btn min-h-[112px] p-3.5 rounded-2xl flex flex-col items-center justify-center gap-2.5 border-2 text-center cursor-pointer ${
-                        selected
-                          ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
-                          : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
+                      className={`cc-btn cc-card min-h-[104px] sm:min-h-[112px] ${
+                        selected ? 'cc-card-selected' : 'cc-card-idle'
                       }`}
                     >
                       <span
-                        className="w-14 h-14 rounded-full border-2 border-[var(--contorno)]/40 flex items-center justify-center shadow-inner"
+                        className="w-12 h-12 sm:w-14 sm:h-14 rounded-full border-2 border-[var(--contorno)]/40 flex items-center justify-center shadow-inner"
                         style={{ backgroundColor: swatch.hex }}
                       >
                         {selected && (
                           <Check
-                            className="w-6 h-6"
+                            className="w-5 h-5 sm:w-6 sm:h-6"
                             style={{
                               color:
                                 swatch.id === 'cocoa' || swatch.id === 'espresso'
@@ -537,18 +551,16 @@ export function CharacterCreator({
                 })}
               </div>
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 lg:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 sm:gap-3 lg:gap-4">
                 {selectableTab && tabRule?.allowNone && (
                   <button
                     type="button"
                     onClick={() => handleSelectItem(null)}
-                    className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 text-center cursor-pointer ${
-                      appearance[selectableTab] === null
-                        ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
-                        : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
+                    className={`cc-btn cc-card min-h-[118px] sm:min-h-[124px] ${
+                      appearance[selectableTab] === null ? 'cc-card-selected' : 'cc-card-idle'
                     }`}
                   >
-                    <div className="w-16 h-16 rounded-xl border-2 border-dashed border-[var(--contorno-suave)]/45 flex items-center justify-center text-xs font-bold text-[var(--contorno-suave)]">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-xl border-2 border-dashed border-[var(--contorno-suave)]/45 flex items-center justify-center text-xs font-bold text-[var(--contorno-suave)]">
                       None
                     </div>
                     <span className="text-sm font-bold text-[var(--contorno)]">
@@ -568,13 +580,11 @@ export function CharacterCreator({
                         key={item.id}
                         type="button"
                         onClick={() => handleSelectItem(item.id)}
-                        className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-between gap-2 border-2 text-center cursor-pointer ${
-                          selected
-                            ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
-                            : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
+                        className={`cc-btn cc-card min-h-[118px] sm:min-h-[124px] justify-between ${
+                          selected ? 'cc-card-selected' : 'cc-card-idle'
                         }`}
                       >
-                        <div className="w-20 h-20 rounded-xl bg-[var(--papel)] flex items-center justify-center overflow-hidden">
+                        <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-xl bg-[var(--papel)] flex items-center justify-center overflow-hidden">
                           {thumbnails[item.id] ? (
                             <img
                               src={thumbnails[item.id]}
@@ -592,7 +602,7 @@ export function CharacterCreator({
                           <span className="text-sm font-bold text-[var(--contorno)] truncate">
                             {item.label}
                           </span>
-                          <span className="text-xs text-[var(--contorno-suave)]">
+                          <span className="text-xs text-[var(--contorno-suave)] truncate">
                             {selected ? 'Selected' : item.description?.split(' ').slice(0, 2).join(' ')}
                           </span>
                         </div>
@@ -603,13 +613,13 @@ export function CharacterCreator({
             )}
           </div>
 
-          {/* Bottom Enter Room Bar */}
+          {/* Bottom Enter Room Bar (safe-area aware) */}
           <form
             onSubmit={(e) => {
               e.preventDefault();
               if (canEnter) onEnterRoom();
             }}
-            className="shrink-0 p-4 lg:px-6 lg:py-4 bg-[var(--papel-sombra)] border-t-2 border-[var(--contorno)] flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
+            className="shrink-0 pt-3 px-3 sm:px-4 lg:px-6 pb-[max(0.75rem,var(--safe-bottom))] bg-[var(--papel-sombra)] border-t-2 border-[var(--contorno)] flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3"
           >
             <label className="flex-1 min-w-0 flex flex-col gap-1">
               <span className="text-xs font-bold text-[var(--contorno-suave)]">
@@ -621,15 +631,14 @@ export function CharacterCreator({
                 maxLength={20}
                 onChange={(e) => onNicknameChange(e.target.value)}
                 placeholder="Enter a nickname…"
-                className="h-11 px-3.5 rounded-xl bg-[var(--papel-claro)] border-2 border-[var(--contorno)]/30 text-[15px] font-semibold text-[var(--contorno)] placeholder:text-[var(--contorno-suave)]/60 focus:border-[var(--marino)] focus:outline-none"
+                className="cc-input"
                 required
               />
             </label>
             <button
               type="submit"
               disabled={!canEnter}
-              className="chibi-btn sm:self-end h-11 px-6 rounded-xl bg-[var(--mostaza)] text-[var(--contorno)] font-extrabold text-base border-2 border-[var(--contorno)] flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-              style={{ boxShadow: '0 3px 0 var(--mostaza-sombra)' }}
+              className="cc-btn cc-btn-primary sm:self-end text-base"
             >
               <span>Enter Room</span>
               <ArrowRight className="w-4 h-4" />

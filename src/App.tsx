@@ -92,59 +92,90 @@ function EntryShowcaseCanvas({ baker }: { baker: CharacterSheetBaker }) {
 
   useEffect(() => {
     let rafId = 0;
-    const render = (now: number) => {
+    let lastRenderAt = 0;
+    const isMobileLike =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches);
+    const frameIntervalMs = isMobileLike ? 33 : 0;
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+    const drawFrame = (now: number) => {
       const canvas = canvasRef.current;
-      if (canvas) {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const cw = canvas.clientWidth;
-        const ch = canvas.clientHeight;
-        if (cw > 0 && ch > 0) {
-          if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
-            canvas.width = Math.round(cw * dpr);
-            canvas.height = Math.round(ch * dpr);
-          }
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.save();
-            ctx.scale(dpr, dpr);
-            ctx.clearRect(0, 0, cw, ch);
+      if (!canvas) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const cw = canvas.clientWidth;
+      const ch = canvas.clientHeight;
+      if (cw <= 0 || ch <= 0) return;
+      if (canvas.width !== Math.round(cw * dpr) || canvas.height !== Math.round(ch * dpr)) {
+        canvas.width = Math.round(cw * dpr);
+        canvas.height = Math.round(ch * dpr);
+      }
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cw, ch);
 
-            const footY = ch * 0.89;
-            const charH = Math.min(ch * 0.54, cw * 0.32);
+      const footY = ch * 0.89;
+      const charH = Math.min(ch * 0.54, cw * 0.32);
 
-            for (const actor of showcaseSheets) {
-              const cx = cw * actor.xRatio;
-              // Periodic wave animation for center mascot
-              const cycleMs = (now + actor.phaseOffset) % 3600;
-              const activeAnim =
-                actor.anim === 'wave' && cycleMs < 1400 ? 'wave' : 'idle';
-              const frame = getFrameForState(activeAnim, cycleMs);
+      for (const actor of showcaseSheets) {
+        const cx = cw * actor.xRatio;
+        const cycleMs = prefersReducedMotion ? 0 : (now + actor.phaseOffset) % 3600;
+        const activeAnim =
+          !prefersReducedMotion && actor.anim === 'wave' && cycleMs < 1400 ? 'wave' : 'idle';
+        const frame = getFrameForState(activeAnim, cycleMs);
 
-              ctx.beginPath();
-              ctx.ellipse(cx, footY + 2, charH * 0.22, charH * 0.048, 0, 0, Math.PI * 2);
-              ctx.fillStyle = 'rgba(58, 37, 32, 0.22)';
-              ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(cx, footY + 2, charH * 0.22, charH * 0.048, 0, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(58, 37, 32, 0.22)';
+        ctx.fill();
 
-              drawBakedCharacterFrame(
-                ctx,
-                actor.sheet,
-                frame.row,
-                frame.col,
-                cx,
-                footY,
-                charH,
-                actor.facing
-              );
-            }
+        drawBakedCharacterFrame(
+          ctx,
+          actor.sheet,
+          frame.row,
+          frame.col,
+          cx,
+          footY,
+          charH,
+          actor.facing
+        );
+      }
 
-            ctx.restore();
-          }
-        }
+      ctx.restore();
+    };
+
+    if (prefersReducedMotion) {
+      drawFrame(0);
+      const onResize = () => drawFrame(0);
+      window.addEventListener('resize', onResize);
+      return () => window.removeEventListener('resize', onResize);
+    }
+
+    const render = (now: number) => {
+      if (!document.hidden && (frameIntervalMs === 0 || now - lastRenderAt >= frameIntervalMs)) {
+        lastRenderAt = now;
+        drawFrame(now);
       }
       rafId = requestAnimationFrame(render);
     };
+
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        lastRenderAt = 0;
+        drawFrame(performance.now());
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
     rafId = requestAnimationFrame(render);
-    return () => cancelAnimationFrame(rafId);
+    return () => {
+      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
   }, [showcaseSheets]);
 
   return (
@@ -232,16 +263,11 @@ export default function App() {
 
   // Warm Storybook Entry Screen (100dvh, zero-margin layout)
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[var(--papel)] text-[var(--contorno)] overflow-hidden">
+    <div className="cc-shell">
       {/* Minimal Navy Header */}
-      <header className="shrink-0 h-14 px-5 lg:px-8 flex items-center justify-between bg-[var(--marino)] text-[var(--papel)] border-b-2 border-[var(--contorno)]">
-        <span
-          className="text-xl font-extrabold tracking-tight whitespace-nowrap"
-          style={{ fontFamily: 'var(--font-display)' }}
-        >
-          ChibiCharla
-        </span>
-        <span className="text-xs font-semibold text-[var(--lavanda)] whitespace-nowrap">
+      <header className="cc-topbar">
+        <span className="cc-brand text-lg sm:text-xl">ChibiCharla</span>
+        <span className="text-xs font-semibold text-[var(--lavanda)] whitespace-nowrap truncate">
           Ephemeral 2D Café Room
         </span>
       </header>
@@ -251,7 +277,7 @@ export default function App() {
         {/* Visual Café Stage (Top on mobile, Right hero on desktop) */}
         <section
           aria-label="Cozy cafe preview"
-          className="h-[38dvh] lg:h-full lg:w-[56%] lg:order-2 relative shrink-0 overflow-hidden bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-l-2 border-[var(--contorno)]"
+          className="h-[34dvh] sm:h-[38dvh] lg:h-full lg:w-[56%] lg:order-2 relative shrink-0 overflow-hidden bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-l-2 border-[var(--contorno)]"
         >
           <img
             src={CAFE_ROOM_CONFIG.backgroundUrl}
@@ -265,11 +291,11 @@ export default function App() {
         </section>
 
         {/* Warm Paper Entry Form */}
-        <section className="flex-1 min-h-0 lg:w-[44%] lg:order-1 flex flex-col justify-center p-6 sm:p-8 lg:p-12 overflow-y-auto chibi-scroll">
-          <div className="max-w-md w-full self-center flex flex-col gap-5">
+        <section className="flex-1 min-h-0 lg:w-[44%] lg:order-1 flex flex-col justify-start sm:justify-center p-5 sm:p-8 lg:p-12 pb-[max(1.5rem,var(--safe-bottom))] pl-[max(1.25rem,var(--safe-left))] pr-[max(1.25rem,var(--safe-right))] overflow-y-auto cc-scroll">
+          <div className="max-w-md w-full self-center flex flex-col gap-4 sm:gap-5">
             <div className="flex flex-col gap-2">
               <h1
-                className="text-3xl sm:text-4xl font-extrabold leading-tight tracking-tight text-[var(--contorno)]"
+                className="text-2xl sm:text-4xl font-extrabold leading-tight tracking-tight text-[var(--contorno)]"
                 style={{ fontFamily: 'var(--font-display)', textWrap: 'balance' }}
               >
                 Dress a chibi. Walk into the café.
@@ -301,14 +327,13 @@ export default function App() {
                     setRoomCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''))
                   }
                   placeholder="CAFE-1"
-                  className="h-12 px-4 rounded-xl bg-[var(--papel-claro)] border-2 border-[var(--contorno)]/30 text-base font-bold tracking-wide text-[var(--contorno)] focus:border-[var(--marino)] focus:outline-none"
+                  className="cc-input h-12 font-bold tracking-wide"
                 />
               </label>
 
               <button
                 type="submit"
-                className="chibi-btn h-12 px-6 rounded-xl bg-[var(--mostaza)] text-[var(--contorno)] font-extrabold text-base border-2 border-[var(--contorno)] flex items-center justify-center gap-2 cursor-pointer"
-                style={{ boxShadow: '0 3px 0 var(--mostaza-sombra)' }}
+                className="cc-btn cc-btn-primary h-12 text-base"
               >
                 <span>Create Character</span>
                 <ArrowRight className="w-5 h-5" />

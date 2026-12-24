@@ -73,8 +73,10 @@ function categoryToColorSlot(category: LayerCategory): ColorSlot | null {
 export class CharacterSheetBaker {
   private readonly cache = new Map<string, BakedCharacterSheet>();
   private readonly recolorCache = new Map<string, HTMLCanvasElement>();
+  private readonly thumbDataCache = new Map<string, string>();
   private readonly maxEntries: number;
-  private readonly maxRecolorEntries = 48;
+  private readonly maxRecolorEntries: number;
+  private readonly maxThumbEntries = 120;
   private readonly provider: ProceduralSheetProvider;
   private readonly imageLoader: SheetImageLoader;
   private readonly assetListeners = new Set<() => void>();
@@ -90,6 +92,7 @@ export class CharacterSheetBaker {
     }
   ) {
     this.maxEntries = options?.maxCacheEntries ?? 30;
+    this.maxRecolorEntries = this.maxEntries <= 16 ? 20 : 48;
     this.provider =
       options?.provider ?? new ProceduralSheetProvider(options?.spec ?? HALF_SHEET_SPEC);
     this.imageLoader = options?.imageLoader ?? new SheetImageLoader();
@@ -97,6 +100,7 @@ export class CharacterSheetBaker {
     this.imageLoader.subscribe(() => {
       this.cache.clear();
       this.recolorCache.clear();
+      this.thumbDataCache.clear();
       for (const listener of this.assetListeners) {
         listener();
       }
@@ -175,6 +179,14 @@ export class CharacterSheetBaker {
    * or falling back to the procedural sheet automatically.
    */
   getItemThumbnail(item: ManifestItem, colorId?: string, skinColorId?: string): string {
+    const thumbKey = `${this.imageLoader.getVersion()}:${item.id}:${colorId ?? 'o'}:${skinColorId ?? 'o'}`;
+    const cachedThumb = this.thumbDataCache.get(thumbKey);
+    if (cachedThumb) {
+      this.thumbDataCache.delete(thumbKey);
+      this.thumbDataCache.set(thumbKey, cachedThumb);
+      return cachedThumb;
+    }
+
     const spec = this.provider.getSpec();
     const realBaseRaw = this.getRealBaseCanvas(spec);
     const bodyItem = getItemsForCategory(this.manifest, 'body')[0];
@@ -268,7 +280,13 @@ export class CharacterSheetBaker {
       104
     );
 
-    return thumb.toDataURL('image/png');
+    const dataUrl = thumb.toDataURL('image/png');
+    if (this.thumbDataCache.size >= this.maxThumbEntries) {
+      const oldest = this.thumbDataCache.keys().next().value;
+      if (oldest) this.thumbDataCache.delete(oldest);
+    }
+    this.thumbDataCache.set(thumbKey, dataUrl);
+    return dataUrl;
   }
 
   getCacheStats(): { entries: number; maxEntries: number; totalBakes: number } {

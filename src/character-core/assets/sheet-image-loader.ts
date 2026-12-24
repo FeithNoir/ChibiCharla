@@ -109,7 +109,7 @@ export class SheetImageLoader {
     const rawCanvas = document.createElement('canvas');
     rawCanvas.width = spec.width;
     rawCanvas.height = spec.height;
-    const rawCtx = rawCanvas.getContext('2d');
+    const rawCtx = rawCanvas.getContext('2d', { willReadFrequently: true });
     if (!rawCtx) return null;
 
     rawCtx.imageSmoothingEnabled = true;
