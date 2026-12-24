@@ -26,6 +26,7 @@ const COLOR_SLOTS: readonly ColorSlot[] = [
   'top',
   'hands',
   'bottom',
+  'underwearBottom',
   'shoes',
 ];
 
@@ -144,6 +145,9 @@ export function applyItemSelection(
     case 'bottom':
       next.bottom = candidate.id;
       break;
+    case 'underwearBottom':
+      next.underwearBottom = candidate.id;
+      break;
     case 'shoes':
       next.shoes = candidate.id;
       break;
@@ -169,7 +173,7 @@ export function normalizeAppearance(
       ? (raw as Partial<Record<keyof CharacterAppearance, unknown>>)
       : {};
 
-  const resolveRequired = (cat: 'eyes' | 'mouth' | 'top' | 'bottom'): string => {
+  const resolveRequired = (cat: 'eyes' | 'mouth' | 'top' | 'bottom' | 'underwearBottom'): string => {
     const val = source[cat];
     if (typeof val === 'string') {
       const item = getItemById(manifest, val);
@@ -177,7 +181,7 @@ export function normalizeAppearance(
     }
     const defItem = getItemById(manifest, defaults[cat]);
     if (defItem && defItem.category === cat) return defItem.id;
-    return getItemsForCategory(manifest, cat)[0]?.id ?? defaults[cat];
+    return getItemsForCategory(manifest, cat)[0]?.id ?? (defaults[cat] as string);
   };
 
   const resolveOptional = (cat: 'hair' | 'head' | 'onepiece' | 'hands' | 'shoes'): string | null => {
@@ -211,6 +215,7 @@ export function normalizeAppearance(
     mouth: resolveRequired('mouth'),
     top: resolveRequired('top'),
     bottom: resolveRequired('bottom'),
+    underwearBottom: resolveRequired('underwearBottom'),
     hair: resolveOptional('hair'),
     head: resolveOptional('head'),
     onepiece: resolveOptional('onepiece'),
@@ -236,13 +241,14 @@ export function appearanceKey(appearance: CharacterAppearance): string {
     appearance.mouth,
     appearance.onepiece ? `op:${appearance.onepiece}` : `${appearance.top}:${appearance.bottom}`,
     appearance.hands ?? 'none',
+    appearance.underwearBottom ?? 'underwear-bottom',
     appearance.shoes ?? 'bare',
     colorPart,
   ].join('|');
 }
 
 export function randomizeAppearance(manifest: CharacterManifest): CharacterAppearance {
-  const pickRequired = (cat: 'eyes' | 'mouth' | 'top' | 'bottom') => {
+  const pickRequired = (cat: 'eyes' | 'mouth' | 'top' | 'bottom' | 'underwearBottom') => {
     const items = getItemsForCategory(manifest, cat);
     return items[Math.floor(Math.random() * items.length)].id;
   };
@@ -266,6 +272,7 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
       mouth: pickRequired('mouth'),
       top: pickRequired('top'),
       bottom: pickRequired('bottom'),
+      underwearBottom: pickRequired('underwearBottom'),
       onepiece: pickOptional('onepiece', 0.7),
       hair: pickOptional('hair', 0.1),
       head: pickOptional('head', 0.55),
@@ -280,6 +287,7 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
         top: pickColor('top', 0.25),
         hands: pickColor('hands', 0.65),
         bottom: pickColor('bottom', 0.3),
+        underwearBottom: pickColor('underwearBottom', 0.65),
         shoes: pickColor('shoes', 0.4),
       },
     },

@@ -41,6 +41,7 @@ const CREATOR_TABS: readonly { id: CreatorTabId; label: string }[] = [
   { id: 'top', label: 'Top' },
   { id: 'hands', label: 'Hands' },
   { id: 'bottom', label: 'Bottom' },
+  { id: 'underwearBottom', label: 'Tights' },
   { id: 'shoes', label: 'Shoes' },
 ];
 
@@ -472,11 +473,13 @@ export function CharacterCreator({
                     ? 'Replaces both top & bottom'
                     : (activeTab === 'top' || activeTab === 'bottom') && appearance.onepiece
                       ? 'Dress active · tap to switch back'
-                      : tabRule?.allowNone
-                        ? 'Optional · tap active to remove'
-                        : activeTab === 'eyes'
-                          ? 'Preserves sclera & highlights'
-                          : 'Required layer'}
+                      : activeTab === 'underwearBottom'
+                        ? 'Worn under skirts & dresses'
+                        : tabRule?.allowNone
+                          ? 'Optional · tap active to remove'
+                          : activeTab === 'eyes'
+                            ? 'Preserves sclera & highlights'
+                            : 'Required layer'}
               </span>
             </div>
 
@@ -594,7 +597,11 @@ export function CharacterCreator({
                     const suppressedByDress =
                       (selectableTab === 'top' || selectableTab === 'bottom') &&
                       Boolean(appearance.onepiece);
-                    const selected = !suppressedByDress && appearance[selectableTab] === item.id;
+                    const currentItemId =
+                      selectableTab === 'underwearBottom'
+                        ? (appearance.underwearBottom ?? 'underwear-bottom')
+                        : appearance[selectableTab];
+                    const selected = !suppressedByDress && currentItemId === item.id;
                     return (
                       <button
                         key={item.id}

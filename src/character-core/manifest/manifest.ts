@@ -16,6 +16,7 @@ export const SelectableCategorySchema = z.enum([
   'top',
   'hands',
   'bottom',
+  'underwearBottom',
   'shoes',
 ]);
 
@@ -44,6 +45,7 @@ export const CharacterColorsSchema = z
     top: z.string().min(1).max(32).optional(),
     hands: z.string().min(1).max(32).optional(),
     bottom: z.string().min(1).max(32).optional(),
+    underwearBottom: z.string().min(1).max(32).optional(),
     shoes: z.string().min(1).max(32).optional(),
   })
   .optional();
@@ -57,6 +59,7 @@ export const CharacterAppearanceSchema = z.object({
   top: z.string().min(1).max(40),
   hands: z.string().min(1).max(40).nullable().optional(),
   bottom: z.string().min(1).max(40),
+  underwearBottom: z.string().min(1).max(40).optional(),
   shoes: z.string().min(1).max(40).nullable(),
   onepiece: z.string().min(1).max(40).nullable().optional(),
   colors: CharacterColorsSchema,
@@ -82,20 +85,21 @@ export const DEFAULT_APPEARANCE: CharacterAppearance = {
   top: 'top-1',
   hands: null,
   bottom: 'bottom-1',
+  underwearBottom: 'underwear-bottom',
   shoes: 'shoes-1',
   onepiece: null,
 };
 
 /**
- * Manifest representing all 28 RGBA layered sprite sheets in /public/assets:
- * 1 body + 2 underwear + 3 bottoms + 3 shoes + 1 one-piece + 3 tops + 2 hands + 3 eyes + 2 mouths + 5 hair + 3 head = 28.
+ * Manifest representing all 31 RGBA layered sprite sheets in /public/assets:
+ * 1 body + 3 underwear + 4 bottoms + 3 shoes + 1 one-piece + 4 tops + 2 hands + 3 eyes + 2 mouths + 5 hair + 3 head = 31.
  */
 export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
   version: 1,
   grid: FULL_SHEET_SPEC,
   categories: {
     body: { required: true, selectable: false, allowNone: false, label: 'Body' },
-    underwearBottom: { required: true, selectable: false, allowNone: false, label: 'Base Bottom' },
+    underwearBottom: { required: true, selectable: true, allowNone: false, label: 'Tights' },
     underwearTop: { required: true, selectable: false, allowNone: false, label: 'Base Top' },
     hair: { required: false, selectable: true, allowNone: true, label: 'Hair' },
     head: { required: false, selectable: true, allowNone: true, label: 'Head' },
@@ -127,8 +131,20 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       assetKey: 'underwear-bottom.png',
       assetUrl: '/assets/underwear-bottom/underwear-bottom-1-sprite-sheet.png',
       colorSwatch: '#C9D8DE',
-      tags: ['internal'],
+      tags: ['internal', 'shorts'],
       conflictsWith: [],
+      description: 'Soft safety shorts worn underneath skirts and dresses',
+    },
+    {
+      id: 'underwear-bottom-2',
+      label: 'Sheer Tights',
+      category: 'underwearBottom',
+      assetKey: 'underwear-bottom-tights.png',
+      assetUrl: '/assets/underwear-bottom/underwear-bottom-2-sprite-sheet.png',
+      colorSwatch: '#5C4340',
+      tags: ['internal', 'tights', 'cafe'],
+      conflictsWith: [],
+      description: 'Dark sheer tights worn under skirts and dresses',
     },
     {
       id: 'underwear-top',
@@ -292,6 +308,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       conflictsWith: ['onepiece'],
       description: 'Ruffled maid blouse with dark corset vest and cuffs',
     },
+    {
+      id: 'top-4',
+      label: 'Ribbon Shirt',
+      category: 'top',
+      assetKey: 'top-ribbon-shirt.png',
+      assetUrl: '/assets/tops/top-4-sprite-sheet.png',
+      colorSwatch: '#F7F5FA',
+      tags: ['top', 'shirt', 'ribbon', 'cafe'],
+      conflictsWith: ['onepiece'],
+      description: 'Crisp long-sleeve button shirt with burgundy bow',
+    },
 
     // One-Piece Dresses (occupies both top and bottom when equipped)
     {
@@ -399,6 +426,17 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       conflictsWith: ['onepiece'],
       description: 'Ruffled skirt with crisp white apron and bow',
     },
+    {
+      id: 'bottom-4',
+      label: 'Tailored Mini',
+      category: 'bottom',
+      assetKey: 'bottom-tailored-mini.png',
+      assetUrl: '/assets/bottom/bottom-4-sprite-sheet.png',
+      colorSwatch: '#444652',
+      tags: ['bottom', 'skirt', 'mini', 'cafe'],
+      conflictsWith: ['onepiece'],
+      description: 'Fitted slate-charcoal mini skirt with crisp seam',
+    },
 
     // Shoes (3 real RGBA sprite sheets + optional Barefoot; procedural fallback)
     {
@@ -450,7 +488,7 @@ export function getItemById(manifest: CharacterManifest, id: string | null | und
 }
 
 export function countVisibleCombinations(manifest: CharacterManifest): number {
-  const countOpts = (cat: 'hair' | 'head' | 'eyes' | 'mouth' | 'hands' | 'shoes') => {
+  const countOpts = (cat: 'hair' | 'head' | 'eyes' | 'mouth' | 'hands' | 'underwearBottom' | 'shoes') => {
     const items = getItemsForCategory(manifest, cat).length;
     return Math.max(1, manifest.categories[cat].allowNone ? items + 1 : items);
   };
@@ -466,6 +504,7 @@ export function countVisibleCombinations(manifest: CharacterManifest): number {
     countOpts('mouth') *
     outfitBodies *
     countOpts('hands') *
+    countOpts('underwearBottom') *
     countOpts('shoes')
   );
 }

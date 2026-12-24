@@ -78,8 +78,18 @@ export function applySelectiveRecolor(
             ? 0.29
             : 0.65;
   else if (slot === 'onepiece') refL = 0.86;
-  else if (slot === 'top') refL = itemId === 'top-1' ? 0.72 : itemId === 'top-3' ? 0.21 : 0.5;
-  else if (slot === 'bottom') refL = itemId === 'bottom-1' ? 0.32 : itemId === 'bottom-3' ? 0.18 : 0.37;
+  else if (slot === 'top')
+    refL = itemId === 'top-1' ? 0.72 : itemId === 'top-3' ? 0.21 : itemId === 'top-4' ? 0.86 : 0.5;
+  else if (slot === 'bottom')
+    refL =
+      itemId === 'bottom-1'
+        ? 0.32
+        : itemId === 'bottom-3'
+          ? 0.18
+          : itemId === 'bottom-4'
+            ? 0.28
+            : 0.37;
+  else if (slot === 'underwearBottom') refL = itemId === 'underwear-bottom-2' ? 0.34 : 0.78;
   else if (slot === 'shoes') refL = itemId === 'shoes-1' ? 0.34 : itemId === 'shoes-6' ? 0.14 : 0.39;
   else if (slot === 'head') refL = itemId === 'head-2' ? 0.8 : itemId === 'head-3' ? 0.25 : 0.82;
   else if (slot === 'hands') refL = 0.8;
@@ -91,6 +101,7 @@ export function applySelectiveRecolor(
   const isOnePiece = slot === 'onepiece';
   const isTop = slot === 'top';
   const isBottom = slot === 'bottom';
+  const isUnderwearBottom = slot === 'underwearBottom';
   const isShoes = slot === 'shoes';
   const isHead = slot === 'head';
   const isHands = slot === 'hands';
@@ -98,7 +109,9 @@ export function applySelectiveRecolor(
   const isTop1 = itemId === 'top-1';
   const isTop2 = itemId === 'top-2';
   const isTop3 = itemId === 'top-3';
+  const isTop4 = itemId === 'top-4';
   const isBottom3 = itemId === 'bottom-3';
+  const isBottom4 = itemId === 'bottom-4';
   const isHead2 = itemId === 'head-2';
   const isHead3 = itemId === 'head-3';
   const isShoes1 = itemId === 'shoes-1';
@@ -106,9 +119,9 @@ export function applySelectiveRecolor(
   const minMaxC =
     isShoes6
       ? 20
-      : isTop3 || isBottom3 || isHair6
+      : isTop3 || isBottom3 || isBottom4 || isHair6 || isUnderwearBottom
         ? 28
-        : isHead || isHands || isOnePiece
+        : isTop4 || isHead || isHands || isOnePiece
           ? 36
           : 52;
   const skinLumScale = useTargetL < 0.55 ? 0.72 : 0.92;
@@ -177,6 +190,13 @@ export function applySelectiveRecolor(
         weight = (l < 0.15 ? (l - 0.1) / 0.05 : 1) * baseStrength;
         newL = clamp01(useTargetL + (l - refL) * 0.9);
         newS = clamp01(s * 0.15 + useTargetS * 0.85);
+      } else if (isTop4) {
+        // Preserve pure black outlines and the burgundy ribbon bow
+        if (l < 0.14) continue;
+        if (s > 0.28 && r > g + 24 && r > b + 20) continue;
+        weight = (l < 0.2 ? (l - 0.14) / 0.06 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.85);
+        newS = clamp01(s * 0.2 + useTargetS * 0.8);
       } else {
         if (l < 0.22) continue;
         if (isTop1 && l > 0.84 && s < 0.2) continue;
@@ -192,12 +212,22 @@ export function applySelectiveRecolor(
         weight = (l < 0.14 ? (l - 0.09) / 0.05 : 1) * baseStrength;
         newL = clamp01(useTargetL + (l - refL) * 0.92);
         newS = clamp01(s * 0.15 + useTargetS * 0.85);
+      } else if (isBottom4) {
+        if (l < 0.1) continue;
+        weight = (l < 0.15 ? (l - 0.1) / 0.05 : 1) * baseStrength;
+        newL = clamp01(useTargetL + (l - refL) * 0.88);
+        newS = clamp01(s * 0.15 + useTargetS * 0.85);
       } else {
         if (l < 0.19) continue;
         weight = (l < 0.26 ? (l - 0.19) / 0.07 : 1) * baseStrength;
         newL = clamp01(useTargetL + (l - refL) * 0.88);
         newS = clamp01(s * 0.2 + useTargetS * 0.8);
       }
+    } else if (isUnderwearBottom) {
+      if (l < 0.12) continue;
+      weight = (l < 0.18 ? (l - 0.12) / 0.06 : 1) * baseStrength;
+      newL = clamp01(useTargetL + (l - refL) * 0.85);
+      newS = clamp01(s * 0.2 + useTargetS * 0.8);
     } else if (isShoes) {
       if (isShoes6) {
         if (l < 0.05) continue;

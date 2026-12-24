@@ -30,7 +30,11 @@ function resolveLayerItem(
     case 'body':
       return getItemsForCategory(manifest, 'body')[0] ?? null;
     case 'underwearBottom':
-      return getItemsForCategory(manifest, 'underwearBottom')[0] ?? null;
+      return (
+        getItemById(manifest, appearance.underwearBottom) ??
+        getItemsForCategory(manifest, 'underwearBottom')[0] ??
+        null
+      );
     case 'underwearTop':
       return getItemsForCategory(manifest, 'underwearTop')[0] ?? null;
     case 'bottom':
@@ -74,6 +78,8 @@ function categoryToColorSlot(category: LayerCategory): ColorSlot | null {
       return 'hands';
     case 'bottom':
       return 'bottom';
+    case 'underwearBottom':
+      return 'underwearBottom';
     case 'shoes':
       return 'shoes';
     default:
@@ -265,10 +271,22 @@ export class CharacterSheetBaker {
         cropH = 124;
       }
     } else if (item.category === 'bottom') {
-      cropX = 142;
-      cropY = 196;
-      cropW = 164;
-      cropH = 164;
+      if (item.id === 'bottom-4') {
+        cropX = 156;
+        cropY = 224;
+        cropW = 136;
+        cropH = 120;
+      } else {
+        cropX = 142;
+        cropY = 196;
+        cropW = 164;
+        cropH = 164;
+      }
+    } else if (item.category === 'underwearBottom') {
+      cropX = 160;
+      cropY = 236;
+      cropW = 128;
+      cropH = 140;
     } else if (item.category === 'onepiece') {
       cropX = 148;
       cropY = 174;

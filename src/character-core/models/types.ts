@@ -23,6 +23,7 @@ export type SelectableCategory =
   | 'top'
   | 'hands'
   | 'bottom'
+  | 'underwearBottom'
   | 'shoes';
 
 export type AnimationState = 'idle' | 'walk' | 'wave' | 'celebrate' | 'sit';
@@ -137,6 +138,7 @@ export interface CharacterAppearance {
   top: string;
   hands?: string | null;
   bottom: string;
+  underwearBottom?: string;
   shoes: string | null;
   onepiece?: string | null;
   colors?: CharacterColors;
