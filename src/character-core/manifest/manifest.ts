@@ -206,22 +206,24 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Playful toothy grin with cheerful open laugh',
     },
 
-    // Tops (2 sheets — required)
+    // Tops (2 real RGBA sprite sheets — required; procedural fallback)
     {
       id: 'top-1',
-      label: 'Lavender Shirt',
+      label: 'Lavender Blouse',
       category: 'top',
       assetKey: 'top-lavender-shirt.png',
+      assetUrl: '/assets/tops/top-1-sprite-sheet.png',
       colorSwatch: '#C1C4E8',
       tags: ['top', 'casual'],
       conflictsWith: ['onepiece'],
-      description: 'Collared button shirt in dusty lavender',
+      description: 'Puff-sleeve lavender blouse with ribbon bow',
     },
     {
       id: 'top-2',
       label: 'Mustard Hoodie',
       category: 'top',
       assetKey: 'top-mustard-hoodie.png',
+      assetUrl: '/assets/tops/top-2-sprite-sheet.png',
       colorSwatch: '#E3A642',
       tags: ['top', 'cozy'],
       conflictsWith: ['onepiece'],
@@ -250,26 +252,28 @@ export const CHIBI_CHARLA_MANIFEST: CharacterManifest = {
       description: 'Olive utility pants with side pockets',
     },
 
-    // Shoes (2 sheets + optional Barefoot)
+    // Shoes (2 real RGBA sprite sheets + optional Barefoot; procedural fallback)
     {
       id: 'shoes-1',
-      label: 'Canvas Sneakers',
+      label: 'Navy Sneakers',
       category: 'shoes',
       assetKey: 'shoes-sneakers.png',
-      colorSwatch: '#D99E3D',
+      assetUrl: '/assets/shoes/shoes-1-sprite-sheet.png',
+      colorSwatch: '#3A4366',
       tags: ['shoes'],
       conflictsWith: [],
-      description: 'Cream low-tops with mustard stripe',
+      description: 'Classic navy canvas sneakers with white soles',
     },
     {
       id: 'shoes-2',
       label: 'Chestnut Boots',
       category: 'shoes',
       assetKey: 'shoes-boots.png',
+      assetUrl: '/assets/shoes/shoes-2-sprite-sheet.png',
       colorSwatch: '#784D46',
       tags: ['shoes'],
       conflictsWith: [],
-      description: 'Warm leather ankle boots with soles',
+      description: 'Warm lace-up leather ankle boots',
     },
   ],
 };
