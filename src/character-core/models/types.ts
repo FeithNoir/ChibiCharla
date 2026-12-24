@@ -108,6 +108,10 @@ export interface CharacterManifest {
   defaults: CharacterAppearance;
 }
 
+import { type ColorSlot } from '../palette/color-palettes';
+
+export type CharacterColors = Partial<Record<ColorSlot, string>>;
+
 /** Plain versioned JSON IDs — the only appearance data sent over the network. */
 export interface CharacterAppearance {
   v: 1;
@@ -118,6 +122,7 @@ export interface CharacterAppearance {
   bottom: string;
   shoes: string | null;
   onepiece?: string | null;
+  colors?: CharacterColors;
 }
 
 export interface BakedCharacterSheet {

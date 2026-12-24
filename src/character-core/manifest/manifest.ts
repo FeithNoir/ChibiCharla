@@ -28,6 +28,17 @@ export const LayerCategorySchema = z.enum([
   'hair',
 ]);
 
+export const CharacterColorsSchema = z
+  .object({
+    skin: z.string().min(1).max(32).optional(),
+    hair: z.string().min(1).max(32).optional(),
+    eyes: z.string().min(1).max(32).optional(),
+    top: z.string().min(1).max(32).optional(),
+    bottom: z.string().min(1).max(32).optional(),
+    shoes: z.string().min(1).max(32).optional(),
+  })
+  .optional();
+
 export const CharacterAppearanceSchema = z.object({
   v: z.literal(PROTOCOL_CHARACTER_VERSION),
   eyes: z.string().min(1).max(40),
@@ -37,6 +48,7 @@ export const CharacterAppearanceSchema = z.object({
   bottom: z.string().min(1).max(40),
   shoes: z.string().min(1).max(40).nullable(),
   onepiece: z.string().min(1).max(40).nullable().optional(),
+  colors: CharacterColorsSchema,
 });
 
 export const ManifestItemSchema = z.object({

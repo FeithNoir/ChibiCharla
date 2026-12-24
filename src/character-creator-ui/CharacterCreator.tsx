@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Check,
   Download,
   FlipHorizontal2,
   RotateCcw,
@@ -13,8 +14,12 @@ import {
   type AnimationState,
   type CharacterAppearance,
   type CharacterManifest,
+  type ColorSlot,
   type SelectableCategory,
   CharacterSheetBaker,
+  ORIGINAL_COLOR_ID,
+  PALETTES_BY_SLOT,
+  applyColorSelection,
   applyItemSelection,
   countVisibleCombinations,
   drawBakedCharacterFrame,
@@ -24,7 +29,10 @@ import {
 } from '../character-core';
 import { soundFx } from '../shared/ui/sound-fx';
 
-const SELECTABLE_TABS: readonly { id: SelectableCategory; label: string }[] = [
+type CreatorTabId = 'skin' | SelectableCategory;
+
+const CREATOR_TABS: readonly { id: CreatorTabId; label: string }[] = [
+  { id: 'skin', label: 'Skin' },
   { id: 'hair', label: 'Hair' },
   { id: 'eyes', label: 'Eyes' },
   { id: 'mouth', label: 'Mouth' },
@@ -41,6 +49,11 @@ const PREVIEW_ANIMS: readonly { id: AnimationState; label: string }[] = [
   { id: 'sit', label: 'Sit' },
 ];
 
+function tabToColorSlot(tab: CreatorTabId): ColorSlot | null {
+  if (tab === 'mouth') return null;
+  return tab;
+}
+
 export interface CharacterCreatorProps {
   manifest: CharacterManifest;
   baker: CharacterSheetBaker;
@@ -56,7 +69,7 @@ export interface CharacterCreatorProps {
 /**
  * Decoupled Character Creator UI (portable to Woodheart Cafe).
  * Zero room/network/router imports — receives manifest & baker as inputs,
- * persists nothing, and emits plain CharacterAppearance JSON IDs.
+ * persists nothing, and emits plain CharacterAppearance JSON IDs (including curated palette IDs).
  */
 export function CharacterCreator({
   manifest,
@@ -69,7 +82,7 @@ export function CharacterCreator({
   onEnterRoom,
   onBack,
 }: CharacterCreatorProps) {
-  const [activeTab, setActiveTab] = useState<SelectableCategory>('hair');
+  const [activeTab, setActiveTab] = useState<CreatorTabId>('skin');
   const [previewAnim, setPreviewAnim] = useState<AnimationState>('idle');
   const [facing, setFacing] = useState<'left' | 'right'>('right');
   const [muted, setMuted] = useState(soundFx.isMuted());
@@ -98,20 +111,31 @@ export function CharacterCreator({
   facingRef.current = facing;
 
   const comboCount = useMemo(() => countVisibleCombinations(manifest), [manifest]);
-  const tabItems = useMemo(
-    () => getItemsForCategory(manifest, activeTab),
-    [manifest, activeTab]
-  );
-  const tabRule = manifest.categories[activeTab];
+  const colorSlot = tabToColorSlot(activeTab);
+  const activeColorId = colorSlot
+    ? appearance.colors?.[colorSlot] ?? ORIGINAL_COLOR_ID
+    : ORIGINAL_COLOR_ID;
+  const activePalette = colorSlot ? PALETTES_BY_SLOT[colorSlot] : null;
+  const skinColorId = appearance.colors?.skin;
 
-  // Pre-compute thumbnails once from frame (0,0) using real loaded PNG sheets when available
+  const selectableTab = activeTab === 'skin' ? null : activeTab;
+  const tabItems = useMemo(
+    () => (selectableTab ? getItemsForCategory(manifest, selectableTab) : []),
+    [manifest, selectableTab]
+  );
+  const tabRule = selectableTab ? manifest.categories[selectableTab] : null;
+
+  // Pre-compute tinted thumbnails from frame (0,0) (or frame (2,0) for mouths)
   const thumbnails = useMemo(() => {
     const map: Record<string, string> = {};
+    const slotColor = selectableTab && selectableTab !== 'mouth'
+      ? appearance.colors?.[selectableTab]
+      : undefined;
     for (const item of tabItems) {
-      map[item.id] = baker.getItemThumbnail(item);
+      map[item.id] = baker.getItemThumbnail(item, slotColor, skinColorId);
     }
     return map;
-  }, [baker, tabItems, assetsVersion]);
+  }, [baker, tabItems, selectableTab, appearance.colors, skinColorId, assetsVersion]);
 
   // Animated 60fps Canvas preview with foot anchor & shadow ellipse
   useEffect(() => {
@@ -137,7 +161,6 @@ export function CharacterCreator({
             const currentAnim = animStateRef.current;
             const frame = getFrameForState(currentAnim, elapsed);
 
-            // Auto-return one-shot preview waves/jumps back to idle after a pause
             if (currentAnim === 'wave' && elapsed > 1800) {
               animStartRef.current = now;
             }
@@ -149,7 +172,6 @@ export function CharacterCreator({
             const footY = ch * 0.84;
             const charHeight = Math.min(ch * 0.78, cw * 0.82);
 
-            // Soft ground shadow ellipse scaling slightly with jump height
             const jumpScale = currentAnim === 'celebrate' && frame.col === 2 ? 0.72 : 1;
             ctx.beginPath();
             ctx.ellipse(
@@ -186,11 +208,18 @@ export function CharacterCreator({
   }, []);
 
   const handleSelectItem = (itemId: string | null) => {
-    const next = applyItemSelection(appearance, activeTab, itemId, manifest);
+    if (!selectableTab) return;
+    const next = applyItemSelection(appearance, selectableTab, itemId, manifest);
     if (next !== appearance) {
       soundFx.playPop();
       onAppearanceChange(next);
     }
+  };
+
+  const handleSelectColor = (slot: ColorSlot, colorId: string) => {
+    const next = applyColorSelection(appearance, slot, colorId, manifest);
+    soundFx.playPop();
+    onAppearanceChange(next);
   };
 
   const handleAnimPick = (anim: AnimationState) => {
@@ -293,14 +322,13 @@ export function CharacterCreator({
         </div>
       </header>
 
-      {/* Main Split Studio: Mobile vertical (40% top preview), Desktop 45/55 split */}
+      {/* Main Split Studio */}
       <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* LEFT: Live Animated Preview Pedestal */}
         <section
           aria-label="Character preview"
           className="h-[40dvh] lg:h-full lg:w-[45%] shrink-0 flex flex-col justify-between p-4 lg:p-6 bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-r-2 border-[var(--contorno)] relative"
         >
-          {/* Top preview quick actions */}
           <div className="flex items-center justify-between gap-2 z-10">
             <span className="text-xs font-semibold text-[var(--contorno-suave)] whitespace-nowrap">
               Live preview · {bakedSheet.layerCount} layers baked
@@ -326,7 +354,6 @@ export function CharacterCreator({
             </div>
           </div>
 
-          {/* Canvas */}
           <div className="flex-1 min-h-0 relative flex items-center justify-center">
             <canvas
               ref={canvasRef}
@@ -340,7 +367,6 @@ export function CharacterCreator({
             )}
           </div>
 
-          {/* Animation test row + Flip control */}
           <div className="flex flex-wrap items-center justify-center gap-1.5 z-10">
             <div
               role="group"
@@ -380,16 +406,15 @@ export function CharacterCreator({
           </div>
         </section>
 
-        {/* RIGHT: Category Tabs + Wardrobe Item Grid + Nickname & Enter CTA */}
+        {/* RIGHT: Category Tabs + Color Swatches + Wardrobe Grid + Enter CTA */}
         <section className="flex-1 min-h-0 flex flex-col bg-[var(--papel)] overflow-hidden">
-          {/* Category Tabs */}
-          <div className="shrink-0 px-4 pt-3 pb-2 lg:px-6 lg:pt-5 border-b border-[var(--contorno)]/15">
+          <div className="shrink-0 px-4 pt-3 pb-2 lg:px-6 lg:pt-5 border-b border-[var(--contorno)]/15 flex flex-col gap-2">
             <div
               role="tablist"
               aria-label="Wardrobe categories"
               className="flex items-center gap-1.5 overflow-x-auto pb-1 chibi-scroll"
             >
-              {SELECTABLE_TABS.map((tab) => {
+              {CREATOR_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;
                 return (
                   <button
@@ -412,83 +437,173 @@ export function CharacterCreator({
                 );
               })}
             </div>
-            <div className="pt-2 flex items-center justify-between text-xs text-[var(--contorno-suave)]">
+
+            <div className="flex items-center justify-between text-xs text-[var(--contorno-suave)]">
               <span className="font-semibold text-[var(--contorno)]">
-                {tabRule.label}
+                {activeTab === 'skin' ? 'Base Skin Tone' : tabRule?.label}
               </span>
               <span>
-                {tabRule.allowNone ? 'Optional · tap active to remove' : 'Required layer'}
+                {activeTab === 'skin'
+                  ? 'Preserves outlines & warm shading'
+                  : tabRule?.allowNone
+                    ? 'Optional · tap active to remove'
+                    : activeTab === 'eyes'
+                      ? 'Preserves sclera, highlights & lashes'
+                      : 'Required layer'}
               </span>
             </div>
+
+            {/* Compact Café Color Swatch Strip (shown on Hair, Eyes, Top, Bottom, Shoes) */}
+            {activeTab !== 'skin' && colorSlot && activePalette && (
+              <div className="flex items-center gap-2 pt-1 overflow-x-auto pb-1 chibi-scroll">
+                <span className="text-xs font-semibold text-[var(--contorno-suave)] shrink-0">
+                  Color
+                </span>
+                {activePalette.map((swatch) => {
+                  const selected = activeColorId === swatch.id;
+                  const isDark = ['#384468', '#373F63', '#4A3128', '#633C29', '#6B493A', '#6D5278', '#6E4530', '#5A6778', '#755B94'].includes(swatch.hex);
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      onClick={() => handleSelectColor(colorSlot, swatch.id)}
+                      title={swatch.label}
+                      aria-label={`${colorSlot} color: ${swatch.label}`}
+                      aria-pressed={selected}
+                      className={`chibi-btn w-8 h-8 rounded-full shrink-0 flex items-center justify-center border-2 cursor-pointer ${
+                        selected
+                          ? 'border-[var(--contorno)] scale-110 shadow-sm'
+                          : 'border-[var(--contorno)]/25 hover:border-[var(--contorno)]/60'
+                      }`}
+                      style={{ backgroundColor: swatch.hex }}
+                    >
+                      {selected ? (
+                        <Check
+                          className="w-4 h-4"
+                          style={{ color: isDark ? '#FBF3E7' : '#3A2520' }}
+                        />
+                      ) : swatch.id === ORIGINAL_COLOR_ID ? (
+                        <span
+                          className="w-2 h-2 rounded-full"
+                          style={{ backgroundColor: 'rgba(58, 37, 32, 0.35)' }}
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Scrollable Item Thumbnail Grid */}
+          {/* Scrollable Skin Tone Cards OR Wardrobe Item Thumbnail Grid */}
           <div className="flex-1 min-h-0 overflow-y-auto p-4 lg:p-6 chibi-scroll">
-            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 lg:gap-4">
-              {tabRule.allowNone && (
-                <button
-                  type="button"
-                  onClick={() => handleSelectItem(null)}
-                  className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 text-center cursor-pointer ${
-                    appearance[activeTab] === null
-                      ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
-                      : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
-                  }`}
-                >
-                  <div className="w-16 h-16 rounded-xl border-2 border-dashed border-[var(--contorno-suave)]/45 flex items-center justify-center text-xs font-bold text-[var(--contorno-suave)]">
-                    None
-                  </div>
-                  <span className="text-sm font-bold text-[var(--contorno)]">
-                    {activeTab === 'shoes' ? 'Barefoot' : 'No Hair'}
-                  </span>
-                  <span className="text-xs text-[var(--contorno-suave)]">
-                    {appearance[activeTab] === null ? 'Selected' : 'Optional'}
-                  </span>
-                </button>
-              )}
-
-              {tabItems.map((item) => {
-                const selected = appearance[activeTab] === item.id;
-                return (
+            {activeTab === 'skin' && activePalette ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:gap-4">
+                {activePalette.map((swatch) => {
+                  const selected = activeColorId === swatch.id;
+                  return (
+                    <button
+                      key={swatch.id}
+                      type="button"
+                      onClick={() => handleSelectColor('skin', swatch.id)}
+                      aria-pressed={selected}
+                      className={`chibi-btn min-h-[112px] p-3.5 rounded-2xl flex flex-col items-center justify-center gap-2.5 border-2 text-center cursor-pointer ${
+                        selected
+                          ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
+                          : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
+                      }`}
+                    >
+                      <span
+                        className="w-14 h-14 rounded-full border-2 border-[var(--contorno)]/40 flex items-center justify-center shadow-inner"
+                        style={{ backgroundColor: swatch.hex }}
+                      >
+                        {selected && (
+                          <Check
+                            className="w-6 h-6"
+                            style={{
+                              color:
+                                swatch.id === 'cocoa' || swatch.id === 'espresso'
+                                  ? '#FBF3E7'
+                                  : '#3A2520',
+                            }}
+                          />
+                        )}
+                      </span>
+                      <span className="text-sm font-bold text-[var(--contorno)]">
+                        {swatch.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-3 lg:gap-4">
+                {selectableTab && tabRule?.allowNone && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => handleSelectItem(item.id)}
-                    className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-between gap-2 border-2 text-center cursor-pointer ${
-                      selected
+                    onClick={() => handleSelectItem(null)}
+                    className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-center gap-2 border-2 text-center cursor-pointer ${
+                      appearance[selectableTab] === null
                         ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
                         : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
                     }`}
                   >
-                    <div className="w-20 h-20 rounded-xl bg-[var(--papel)] flex items-center justify-center overflow-hidden">
-                      {thumbnails[item.id] ? (
-                        <img
-                          src={thumbnails[item.id]}
-                          alt={item.label}
-                          className="w-full h-full object-contain"
-                        />
-                      ) : (
-                        <span
-                          className="w-8 h-8 rounded-full border border-[var(--contorno)]/30"
-                          style={{ backgroundColor: item.colorSwatch }}
-                        />
-                      )}
+                    <div className="w-16 h-16 rounded-xl border-2 border-dashed border-[var(--contorno-suave)]/45 flex items-center justify-center text-xs font-bold text-[var(--contorno-suave)]">
+                      None
                     </div>
-                    <div className="flex flex-col gap-0.5 min-w-0 w-full">
-                      <span className="text-sm font-bold text-[var(--contorno)] truncate">
-                        {item.label}
-                      </span>
-                      <span className="text-xs text-[var(--contorno-suave)]">
-                        {selected ? 'Selected' : item.description?.split(' ').slice(0, 2).join(' ')}
-                      </span>
-                    </div>
+                    <span className="text-sm font-bold text-[var(--contorno)]">
+                      {selectableTab === 'shoes' ? 'Barefoot' : 'No Hair'}
+                    </span>
+                    <span className="text-xs text-[var(--contorno-suave)]">
+                      {appearance[selectableTab] === null ? 'Selected' : 'Optional'}
+                    </span>
                   </button>
-                );
-              })}
-            </div>
+                )}
+
+                {selectableTab &&
+                  tabItems.map((item) => {
+                    const selected = appearance[selectableTab] === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleSelectItem(item.id)}
+                        className={`chibi-btn min-h-[124px] p-3 rounded-2xl flex flex-col items-center justify-between gap-2 border-2 text-center cursor-pointer ${
+                          selected
+                            ? 'bg-[var(--lavanda)]/45 border-[var(--mostaza-sombra)] shadow-sm'
+                            : 'bg-[var(--papel-claro)] border-[var(--contorno)]/15 hover:border-[var(--contorno)]/40'
+                        }`}
+                      >
+                        <div className="w-20 h-20 rounded-xl bg-[var(--papel)] flex items-center justify-center overflow-hidden">
+                          {thumbnails[item.id] ? (
+                            <img
+                              src={thumbnails[item.id]}
+                              alt={item.label}
+                              className="w-full h-full object-contain"
+                            />
+                          ) : (
+                            <span
+                              className="w-8 h-8 rounded-full border border-[var(--contorno)]/30"
+                              style={{ backgroundColor: item.colorSwatch }}
+                            />
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-0.5 min-w-0 w-full">
+                          <span className="text-sm font-bold text-[var(--contorno)] truncate">
+                            {item.label}
+                          </span>
+                          <span className="text-xs text-[var(--contorno-suave)]">
+                            {selected ? 'Selected' : item.description?.split(' ').slice(0, 2).join(' ')}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+              </div>
+            )}
           </div>
 
-          {/* Bottom Enter Room Bar (Nickname + Primary Mustard CTA) */}
+          {/* Bottom Enter Room Bar */}
           <form
             onSubmit={(e) => {
               e.preventDefault();

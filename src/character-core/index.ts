@@ -5,4 +5,6 @@ export * from './animation/animation-clock';
 export * from './assets/real-base-anchors';
 export * from './assets/procedural-sheets';
 export * from './assets/sheet-image-loader';
+export * from './palette/color-palettes';
+export * from './compose/color-recolor';
 export * from './compose/sheet-baker';

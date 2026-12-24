@@ -1,5 +1,6 @@
 import {
   type CharacterAppearance,
+  type CharacterColors,
   type CharacterManifest,
   type SelectableCategory,
   PROTOCOL_CHARACTER_VERSION,
@@ -9,6 +10,41 @@ import {
   getItemById,
   getItemsForCategory,
 } from '../manifest/manifest';
+import {
+  type ColorSlot,
+  ORIGINAL_COLOR_ID,
+  PALETTES_BY_SLOT,
+  isValidColorId,
+} from '../palette/color-palettes';
+
+const COLOR_SLOTS: readonly ColorSlot[] = ['skin', 'hair', 'eyes', 'top', 'bottom', 'shoes'];
+
+/**
+ * Apply a curated color swatch selection to a character layer slot.
+ * Passing 'original' removes the override so the original PNG shows untouched.
+ */
+export function applyColorSelection(
+  current: CharacterAppearance,
+  slot: ColorSlot,
+  colorId: string,
+  manifest: CharacterManifest
+): CharacterAppearance {
+  if (!isValidColorId(slot, colorId)) return current;
+  const nextColors: CharacterColors = { ...(current.colors ?? {}) };
+  if (colorId === ORIGINAL_COLOR_ID) {
+    delete nextColors[slot];
+  } else {
+    nextColors[slot] = colorId;
+  }
+  const hasAny = Object.keys(nextColors).length > 0;
+  return normalizeAppearance(
+    {
+      ...current,
+      colors: hasAny ? nextColors : undefined,
+    },
+    manifest
+  );
+}
 
 /**
  * Wardrobe Rules Engine (R1–R10)
@@ -17,7 +53,7 @@ import {
  * - R5: underwearBottom & underwearTop always render internally underneath.
  * - R6–R7: hair and shoes are optional (allowNone: true).
  * - R8–R9: tag/conflict schema supports future one-piece outfits clearing top/bottom.
- * - R10: Any invalid incoming appearance normalizes safely to defaults.
+ * - R10: Any invalid incoming appearance or unknown color ID normalizes safely to defaults.
  */
 export function applyItemSelection(
   current: CharacterAppearance,
@@ -26,12 +62,14 @@ export function applyItemSelection(
   manifest: CharacterManifest
 ): CharacterAppearance {
   const rule = manifest.categories[category];
-  const next: CharacterAppearance = { ...current, v: PROTOCOL_CHARACTER_VERSION };
+  const next: CharacterAppearance = {
+    ...current,
+    v: PROTOCOL_CHARACTER_VERSION,
+    colors: current.colors ? { ...current.colors } : undefined,
+  };
 
-  // Removing an optional layer (R6, R7)
   if (itemId === null) {
     if (!rule.allowNone) {
-      // R1–R4: Required categories never unequip
       return current;
     }
     if (category === 'hair') next.hair = null;
@@ -39,7 +77,6 @@ export function applyItemSelection(
     return normalizeAppearance(next, manifest);
   }
 
-  // Clicking the currently active item toggles it off ONLY if allowNone is true
   if (current[category] === itemId) {
     if (rule.allowNone) {
       if (category === 'hair') next.hair = null;
@@ -54,7 +91,6 @@ export function applyItemSelection(
     return current;
   }
 
-  // R8–R9 conflict clearing (ready for future one-piece outfits)
   if (candidate.conflictsWith.includes('onepiece')) {
     next.onepiece = null;
   }
@@ -85,7 +121,7 @@ export function applyItemSelection(
 
 /**
  * R10: Normalize any untrusted or malformed appearance object to the closest
- * valid combination using the manifest defaults.
+ * valid combination and allowlisted palette IDs.
  */
 export function normalizeAppearance(
   raw: unknown,
@@ -121,7 +157,22 @@ export function normalizeAppearance(
     return defaults[cat];
   };
 
-  return {
+  const rawColors =
+    typeof source.colors === 'object' && source.colors !== null
+      ? (source.colors as Partial<Record<ColorSlot, unknown>>)
+      : null;
+
+  const cleanColors: CharacterColors = {};
+  if (rawColors) {
+    for (const slot of COLOR_SLOTS) {
+      const val = rawColors[slot];
+      if (typeof val === 'string' && val !== ORIGINAL_COLOR_ID && isValidColorId(slot, val)) {
+        cleanColors[slot] = val;
+      }
+    }
+  }
+
+  const normalized: CharacterAppearance = {
     v: PROTOCOL_CHARACTER_VERSION,
     eyes: resolveRequired('eyes'),
     mouth: resolveRequired('mouth'),
@@ -130,9 +181,17 @@ export function normalizeAppearance(
     hair: resolveOptional('hair'),
     shoes: resolveOptional('shoes'),
   };
+
+  if (Object.keys(cleanColors).length > 0) {
+    normalized.colors = cleanColors;
+  }
+
+  return normalized;
 }
 
 export function appearanceKey(appearance: CharacterAppearance): string {
+  const c = appearance.colors ?? {};
+  const colorPart = COLOR_SLOTS.map((slot) => `${slot}:${c[slot] ?? 'o'}`).join(',');
   return [
     `v${appearance.v}`,
     appearance.hair ?? 'none',
@@ -141,6 +200,7 @@ export function appearanceKey(appearance: CharacterAppearance): string {
     appearance.top,
     appearance.bottom,
     appearance.shoes ?? 'bare',
+    colorPart,
   ].join('|');
 }
 
@@ -154,6 +214,12 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
     const items = getItemsForCategory(manifest, cat);
     return items[Math.floor(Math.random() * items.length)].id;
   };
+  const pickColor = (slot: ColorSlot, originalChance = 0.25): string | undefined => {
+    if (Math.random() < originalChance) return undefined;
+    const list = PALETTES_BY_SLOT[slot];
+    const picked = list[Math.floor(Math.random() * list.length)].id;
+    return picked === ORIGINAL_COLOR_ID ? undefined : picked;
+  };
 
   return normalizeAppearance(
     {
@@ -162,8 +228,16 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
       mouth: pickRequired('mouth'),
       top: pickRequired('top'),
       bottom: pickRequired('bottom'),
-      hair: pickOptional('hair', 0.12),
-      shoes: pickOptional('shoes', 0.2),
+      hair: pickOptional('hair', 0.1),
+      shoes: pickOptional('shoes', 0.18),
+      colors: {
+        skin: pickColor('skin', 0.2),
+        hair: pickColor('hair', 0.3),
+        eyes: pickColor('eyes', 0.35),
+        top: pickColor('top', 0.25),
+        bottom: pickColor('bottom', 0.3),
+        shoes: pickColor('shoes', 0.4),
+      },
     },
     manifest
   );

@@ -14,6 +14,8 @@ import { appearanceKey, normalizeAppearance } from '../rules/wardrobe-rules';
 import { getFrameRect } from '../animation/animation-clock';
 import { ProceduralSheetProvider } from '../assets/procedural-sheets';
 import { SheetImageLoader } from '../assets/sheet-image-loader';
+import { type ColorSlot, getColorSwatch } from '../palette/color-palettes';
+import { applySelectiveRecolor } from './color-recolor';
 
 function resolveLayerItem(
   category: LayerCategory,
@@ -42,15 +44,37 @@ function resolveLayerItem(
   }
 }
 
+function categoryToColorSlot(category: LayerCategory): ColorSlot | null {
+  switch (category) {
+    case 'body':
+      return 'skin';
+    case 'hair':
+      return 'hair';
+    case 'eyes':
+      return 'eyes';
+    case 'top':
+      return 'top';
+    case 'bottom':
+      return 'bottom';
+    case 'shoes':
+      return 'shoes';
+    default:
+      return null;
+  }
+}
+
 /**
  * LRU Bake Cache keeping memory flat across large rooms
  * (default 30 desktop / 12 mobile baked character sheets).
- * Loads real PNG/WebP sprite sheets from manifest assetUrl paths first and
- * seamlessly falls back to procedural sheets if any image fails to load.
+ * Loads real PNG/WebP sprite sheets from manifest assetUrl paths first,
+ * applies optional selective HSL recoloring (preserving outlines, sclera, and white trims),
+ * and seamlessly falls back to procedural sheets if any image fails to load.
  */
 export class CharacterSheetBaker {
   private readonly cache = new Map<string, BakedCharacterSheet>();
+  private readonly recolorCache = new Map<string, HTMLCanvasElement>();
   private readonly maxEntries: number;
+  private readonly maxRecolorEntries = 48;
   private readonly provider: ProceduralSheetProvider;
   private readonly imageLoader: SheetImageLoader;
   private readonly assetListeners = new Set<() => void>();
@@ -70,15 +94,14 @@ export class CharacterSheetBaker {
       options?.provider ?? new ProceduralSheetProvider(options?.spec ?? HALF_SHEET_SPEC);
     this.imageLoader = options?.imageLoader ?? new SheetImageLoader();
 
-    // When any real PNG finishes loading or falls back, clear bake cache & notify UI
     this.imageLoader.subscribe(() => {
       this.cache.clear();
+      this.recolorCache.clear();
       for (const listener of this.assetListeners) {
         listener();
       }
     });
 
-    // Kick off non-blocking preload of real assets listed in manifest
     this.preloadRealAssets();
   }
 
@@ -114,22 +137,61 @@ export class CharacterSheetBaker {
     return this.provider;
   }
 
+  private getRecoloredLayer(
+    source: HTMLCanvasElement,
+    item: ManifestItem,
+    colorId: string | undefined,
+    spec: SpriteGridSpec
+  ): HTMLCanvasElement {
+    const slot = categoryToColorSlot(item.category);
+    if (!slot || !colorId) return source;
+    const swatch = getColorSwatch(slot, colorId);
+    if (!swatch) return source;
+
+    const cacheKey = `${this.imageLoader.getVersion()}:${spec.width}x${spec.height}:${item.id}:${slot}:${swatch.id}`;
+    if (spec.width <= 1344) {
+      const existing = this.recolorCache.get(cacheKey);
+      if (existing) {
+        this.recolorCache.delete(cacheKey);
+        this.recolorCache.set(cacheKey, existing);
+        return existing;
+      }
+    }
+
+    const recolored = applySelectiveRecolor(source, slot, swatch, item.id);
+    if (spec.width <= 1344) {
+      if (this.recolorCache.size >= this.maxRecolorEntries) {
+        const oldest = this.recolorCache.keys().next().value;
+        if (oldest) this.recolorCache.delete(oldest);
+      }
+      this.recolorCache.set(cacheKey, recolored);
+    }
+    return recolored;
+  }
+
   /**
-   * Generate a crisp 112×112 thumbnail for a manifest item, cropping frame (0,0)
-   * from the real loaded PNG sprite sheet when available, or falling back to the
-   * procedural sheet automatically.
+   * Generate a crisp 112×112 thumbnail for a manifest item, cropping from
+   * the real loaded PNG sprite sheet (with optional chromatic tint applied)
+   * or falling back to the procedural sheet automatically.
    */
-  getItemThumbnail(item: ManifestItem): string {
+  getItemThumbnail(item: ManifestItem, colorId?: string, skinColorId?: string): string {
     const spec = this.provider.getSpec();
-    const realBase = this.getRealBaseCanvas(spec);
+    const realBaseRaw = this.getRealBaseCanvas(spec);
+    const bodyItem = getItemsForCategory(this.manifest, 'body')[0];
+    const realBase =
+      realBaseRaw && bodyItem
+        ? this.getRecoloredLayer(realBaseRaw, bodyItem, skinColorId, spec)
+        : null;
     const mode = realBase ? 'aligned-to-real-base' : 'fallback';
-    const realLayer = item.assetUrl
+    const rawLayer = item.assetUrl
       ? this.imageLoader.getCanvas(item.assetUrl, spec, item.frameTransform)
       : null;
 
-    if (!realLayer) {
+    if (!rawLayer) {
       return this.provider.getItemThumbnail(item.category, item.assetKey, mode, realBase);
     }
+
+    const layerCanvas = this.getRecoloredLayer(rawLayer, item, colorId, spec);
 
     const thumb = document.createElement('canvas');
     thumb.width = 112;
@@ -138,11 +200,9 @@ export class CharacterSheetBaker {
     if (!ctx) return '';
 
     const scale = spec.frameWidth / 448;
-    // Use frame (2,0) for mouths so subtle closed smiles read clearly in thumbnails
     const srcFrameX = 0;
     const srcFrameY = item.category === 'mouth' ? spec.frameHeight * 2 : 0;
 
-    // Smart focal crop in logical 448×378 space
     let cropX = 118;
     let cropY = 48;
     let cropW = 212;
@@ -197,7 +257,7 @@ export class CharacterSheetBaker {
     }
 
     ctx.drawImage(
-      realLayer,
+      layerCanvas,
       srcFrameX + cropX * scale,
       srcFrameY + cropY * scale,
       cropW * scale,
@@ -221,8 +281,7 @@ export class CharacterSheetBaker {
 
   /**
    * Bake all active layers in Z-order (0 -> 10 -> 20 -> 30 -> 40 -> 50 -> 60 -> 70 -> 80)
-   * into a single sprite sheet once per appearance change.
-   * Uses real PNG sprite sheets when loaded; gracefully falls back to procedural sheets.
+   * into a single sprite sheet once per appearance change (including custom color palettes).
    */
   bake(rawAppearance: CharacterAppearance, overrideSpec?: SpriteGridSpec): BakedCharacterSheet {
     const appearance = normalizeAppearance(rawAppearance, this.manifest);
@@ -258,7 +317,6 @@ export class CharacterSheetBaker {
         }
 
         if (!layerSheet) {
-          // If real base loaded, skip drawing mismatched procedural underwear fallback
           if (
             realBaseSheet &&
             (category === 'underwearTop' || category === 'underwearBottom')
@@ -273,7 +331,12 @@ export class CharacterSheetBaker {
           );
         }
 
-        ctx.drawImage(layerSheet, 0, 0);
+        // Apply selective per-layer recoloring (preserves outlines, sclera & white details)
+        const slot = categoryToColorSlot(category);
+        const colorId = slot ? appearance.colors?.[slot] : undefined;
+        const finalSheet = this.getRecoloredLayer(layerSheet, item, colorId, spec);
+
+        ctx.drawImage(finalSheet, 0, 0);
         layerCount++;
       }
     }
@@ -317,6 +380,7 @@ export class CharacterSheetBaker {
 
   clear(): void {
     this.cache.clear();
+    this.recolorCache.clear();
   }
 }
 
