@@ -22,6 +22,7 @@ const COLOR_SLOTS: readonly ColorSlot[] = [
   'hair',
   'head',
   'eyes',
+  'onepiece',
   'top',
   'hands',
   'bottom',
@@ -83,15 +84,25 @@ export function applyItemSelection(
     }
     if (category === 'hair') next.hair = null;
     if (category === 'head') next.head = null;
+    if (category === 'onepiece') next.onepiece = null;
     if (category === 'hands') next.hands = null;
     if (category === 'shoes') next.shoes = null;
     return normalizeAppearance(next, manifest);
   }
 
   if (current[category] === itemId) {
+    // Re-tapping a top/bottom while a dress is active switches back to separates cleanly
+    if (
+      (category === 'top' || category === 'bottom') &&
+      current.onepiece
+    ) {
+      next.onepiece = null;
+      return normalizeAppearance(next, manifest);
+    }
     if (rule.allowNone) {
       if (category === 'hair') next.hair = null;
       if (category === 'head') next.head = null;
+      if (category === 'onepiece') next.onepiece = null;
       if (category === 'hands') next.hands = null;
       if (category === 'shoes') next.shoes = null;
       return normalizeAppearance(next, manifest);
@@ -120,6 +131,9 @@ export function applyItemSelection(
       break;
     case 'head':
       next.head = candidate.id;
+      break;
+    case 'onepiece':
+      next.onepiece = candidate.id;
       break;
     case 'top':
       next.top = candidate.id;
@@ -166,7 +180,7 @@ export function normalizeAppearance(
     return getItemsForCategory(manifest, cat)[0]?.id ?? defaults[cat];
   };
 
-  const resolveOptional = (cat: 'hair' | 'head' | 'hands' | 'shoes'): string | null => {
+  const resolveOptional = (cat: 'hair' | 'head' | 'onepiece' | 'hands' | 'shoes'): string | null => {
     const val = source[cat];
     if (val === null || val === undefined) return val === undefined ? (defaults[cat] ?? null) : null;
     if (typeof val === 'string') {
@@ -199,6 +213,7 @@ export function normalizeAppearance(
     bottom: resolveRequired('bottom'),
     hair: resolveOptional('hair'),
     head: resolveOptional('head'),
+    onepiece: resolveOptional('onepiece'),
     hands: resolveOptional('hands'),
     shoes: resolveOptional('shoes'),
   };
@@ -219,9 +234,8 @@ export function appearanceKey(appearance: CharacterAppearance): string {
     appearance.head ?? 'none',
     appearance.eyes,
     appearance.mouth,
-    appearance.top,
+    appearance.onepiece ? `op:${appearance.onepiece}` : `${appearance.top}:${appearance.bottom}`,
     appearance.hands ?? 'none',
-    appearance.bottom,
     appearance.shoes ?? 'bare',
     colorPart,
   ].join('|');
@@ -232,7 +246,7 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
     const items = getItemsForCategory(manifest, cat);
     return items[Math.floor(Math.random() * items.length)].id;
   };
-  const pickOptional = (cat: 'hair' | 'head' | 'hands' | 'shoes', noneChance = 0.2) => {
+  const pickOptional = (cat: 'hair' | 'head' | 'onepiece' | 'hands' | 'shoes', noneChance = 0.2) => {
     if (Math.random() < noneChance) return null;
     const items = getItemsForCategory(manifest, cat);
     if (items.length === 0) return null;
@@ -252,17 +266,19 @@ export function randomizeAppearance(manifest: CharacterManifest): CharacterAppea
       mouth: pickRequired('mouth'),
       top: pickRequired('top'),
       bottom: pickRequired('bottom'),
+      onepiece: pickOptional('onepiece', 0.7),
       hair: pickOptional('hair', 0.1),
-      head: pickOptional('head', 0.65),
-      hands: pickOptional('hands', 0.7),
+      head: pickOptional('head', 0.55),
+      hands: pickOptional('hands', 0.6),
       shoes: pickOptional('shoes', 0.18),
       colors: {
         skin: pickColor('skin', 0.2),
         hair: pickColor('hair', 0.3),
-        head: pickColor('head', 0.65),
+        head: pickColor('head', 0.6),
         eyes: pickColor('eyes', 0.35),
+        onepiece: pickColor('onepiece', 0.25),
         top: pickColor('top', 0.25),
-        hands: pickColor('hands', 0.7),
+        hands: pickColor('hands', 0.65),
         bottom: pickColor('bottom', 0.3),
         shoes: pickColor('shoes', 0.4),
       },

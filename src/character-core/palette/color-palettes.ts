@@ -1,4 +1,4 @@
-export type ColorSlot = 'skin' | 'hair' | 'eyes' | 'top' | 'bottom' | 'shoes' | 'hands' | 'head';
+export type ColorSlot = 'skin' | 'hair' | 'eyes' | 'onepiece' | 'top' | 'bottom' | 'shoes' | 'hands' | 'head';
 
 export interface ColorSwatch {
   id: string;
@@ -72,6 +72,7 @@ export const PALETTES_BY_SLOT: Record<ColorSlot, readonly ColorSwatch[]> = {
   skin: SKIN_PALETTES,
   hair: HAIR_PALETTES,
   eyes: EYE_PALETTES,
+  onepiece: CLOTHING_PALETTES,
   top: CLOTHING_PALETTES,
   bottom: CLOTHING_PALETTES,
   shoes: CLOTHING_PALETTES,

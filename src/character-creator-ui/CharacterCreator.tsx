@@ -37,6 +37,7 @@ const CREATOR_TABS: readonly { id: CreatorTabId; label: string }[] = [
   { id: 'head', label: 'Head' },
   { id: 'eyes', label: 'Eyes' },
   { id: 'mouth', label: 'Mouth' },
+  { id: 'onepiece', label: 'Dress' },
   { id: 'top', label: 'Top' },
   { id: 'hands', label: 'Hands' },
   { id: 'bottom', label: 'Bottom' },
@@ -467,11 +468,15 @@ export function CharacterCreator({
               <span className="truncate text-right">
                 {activeTab === 'skin'
                   ? 'Preserves outlines & shading'
-                  : tabRule?.allowNone
-                    ? 'Optional · tap active to remove'
-                    : activeTab === 'eyes'
-                      ? 'Preserves sclera & highlights'
-                      : 'Required layer'}
+                  : activeTab === 'onepiece'
+                    ? 'Replaces both top & bottom'
+                    : (activeTab === 'top' || activeTab === 'bottom') && appearance.onepiece
+                      ? 'Dress active · tap to switch back'
+                      : tabRule?.allowNone
+                        ? 'Optional · tap active to remove'
+                        : activeTab === 'eyes'
+                          ? 'Preserves sclera & highlights'
+                          : 'Required layer'}
               </span>
             </div>
 
@@ -573,8 +578,10 @@ export function CharacterCreator({
                         : selectableTab === 'head'
                           ? 'No Headpiece'
                           : selectableTab === 'hands'
-                            ? 'No Cuffs'
-                            : 'No Hair'}
+                            ? 'No Gloves'
+                            : selectableTab === 'onepiece'
+                              ? 'No Dress'
+                              : 'No Hair'}
                     </span>
                     <span className="text-xs text-[var(--contorno-suave)]">
                       {(appearance[selectableTab] ?? null) === null ? 'Selected' : 'Optional'}
@@ -584,7 +591,10 @@ export function CharacterCreator({
 
                 {selectableTab &&
                   tabItems.map((item) => {
-                    const selected = appearance[selectableTab] === item.id;
+                    const suppressedByDress =
+                      (selectableTab === 'top' || selectableTab === 'bottom') &&
+                      Boolean(appearance.onepiece);
+                    const selected = !suppressedByDress && appearance[selectableTab] === item.id;
                     return (
                       <button
                         key={item.id}

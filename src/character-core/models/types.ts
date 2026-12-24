@@ -6,6 +6,7 @@ export type LayerCategory =
   | 'underwearTop'
   | 'bottom'
   | 'shoes'
+  | 'onepiece'
   | 'top'
   | 'hands'
   | 'eyes'
@@ -18,6 +19,7 @@ export type SelectableCategory =
   | 'head'
   | 'eyes'
   | 'mouth'
+  | 'onepiece'
   | 'top'
   | 'hands'
   | 'bottom'
@@ -35,6 +37,7 @@ export const LAYER_ORDER: Record<LayerCategory, number> = {
   underwearTop: 20,
   bottom: 30,
   shoes: 40,
+  onepiece: 45,
   top: 50,
   hands: 55,
   eyes: 60,

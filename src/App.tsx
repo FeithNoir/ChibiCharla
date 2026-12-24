@@ -74,9 +74,12 @@ function EntryShowcaseCanvas({ baker }: { baker: CharacterSheetBaker }) {
         appearance: {
           v: 1,
           hair: 'hair-2',
+          head: 'head-2',
           eyes: 'eyes-2',
           mouth: 'mouth-1',
+          onepiece: 'dress-1',
           top: 'top-1',
+          hands: 'hands-2',
           bottom: 'bottom-2',
           shoes: 'shoes-1',
         },

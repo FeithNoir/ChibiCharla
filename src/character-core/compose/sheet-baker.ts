@@ -22,6 +22,10 @@ function resolveLayerItem(
   appearance: CharacterAppearance,
   manifest: CharacterManifest
 ): ManifestItem | null {
+  const activeOnePiece = appearance.onepiece
+    ? getItemById(manifest, appearance.onepiece) ?? null
+    : null;
+
   switch (category) {
     case 'body':
       return getItemsForCategory(manifest, 'body')[0] ?? null;
@@ -30,10 +34,14 @@ function resolveLayerItem(
     case 'underwearTop':
       return getItemsForCategory(manifest, 'underwearTop')[0] ?? null;
     case 'bottom':
+      if (activeOnePiece) return null;
       return getItemById(manifest, appearance.bottom) ?? null;
     case 'shoes':
       return getItemById(manifest, appearance.shoes) ?? null;
+    case 'onepiece':
+      return activeOnePiece;
     case 'top':
+      if (activeOnePiece) return null;
       return getItemById(manifest, appearance.top) ?? null;
     case 'hands':
       return getItemById(manifest, appearance.hands) ?? null;
@@ -58,6 +66,8 @@ function categoryToColorSlot(category: LayerCategory): ColorSlot | null {
       return 'head';
     case 'eyes':
       return 'eyes';
+    case 'onepiece':
+      return 'onepiece';
     case 'top':
       return 'top';
     case 'hands':
@@ -252,22 +262,42 @@ export class CharacterSheetBaker {
       cropY = 196;
       cropW = 164;
       cropH = 164;
+    } else if (item.category === 'onepiece') {
+      cropX = 148;
+      cropY = 174;
+      cropW = 152;
+      cropH = 152;
     } else if (item.category === 'top') {
       cropX = 142;
       cropY = 160;
       cropW = 164;
       cropH = 150;
     } else if (item.category === 'head') {
-      cropX = 136;
-      cropY = 16;
-      cropW = 176;
-      cropH = 156;
+      if (item.id === 'head-2') {
+        cropX = 56;
+        cropY = 10;
+        cropW = 336;
+        cropH = 186;
+      } else {
+        cropX = 136;
+        cropY = 16;
+        cropW = 176;
+        cropH = 156;
+      }
     } else if (item.category === 'hands') {
       cropX = 144;
       cropY = 196;
       cropW = 160;
       cropH = 144;
     }
+
+    // Preserve aspect ratio cleanly inside the 104x104 thumbnail frame
+    const boxSize = 104;
+    const fitScale = Math.min(boxSize / cropW, boxSize / cropH);
+    const drawW = cropW * fitScale;
+    const drawH = cropH * fitScale;
+    const destX = 4 + (boxSize - drawW) / 2;
+    const destY = 4 + (boxSize - drawH) / 2;
 
     if (realBase && item.category !== 'body') {
       ctx.save();
@@ -278,10 +308,10 @@ export class CharacterSheetBaker {
         srcFrameY + cropY * scale,
         cropW * scale,
         cropH * scale,
-        4,
-        4,
-        104,
-        104
+        destX,
+        destY,
+        drawW,
+        drawH
       );
       ctx.restore();
     }
@@ -292,10 +322,10 @@ export class CharacterSheetBaker {
       srcFrameY + cropY * scale,
       cropW * scale,
       cropH * scale,
-      4,
-      4,
-      104,
-      104
+      destX,
+      destY,
+      drawW,
+      drawH
     );
 
     const dataUrl = thumb.toDataURL('image/png');
