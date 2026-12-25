@@ -1461,6 +1461,11 @@ export function ChatRoom({
             {rateNotice}
           </div>
         )}
+        {!rateNotice && connState === 'reconnecting' && reconnectAttempt >= 2 && (
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-4 py-1.5 rounded-xl bg-[var(--rubor)] text-[var(--contorno)] border border-[var(--contorno)]/40 text-xs font-bold shadow-md text-center">
+            Live café server unreachable — set VITE_WS_URL or host server.ts on a Node server
+          </div>
+        )}
 
         {/* Room Full Overflow Suggestion */}
         {roomFullSuggestion && (

@@ -121,6 +121,7 @@ async function startServer() {
 
   // Minimal ephemeral health endpoint (no chat/user data ever exposed)
   app.get('/api/health', (_req, res) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
     res.json({ ok: true, mode: 'ephemeral' });
   });
 

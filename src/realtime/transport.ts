@@ -58,6 +58,21 @@ export class WebSocketRealtimeTransport implements RealtimeTransport {
   }
 
   private getWsUrl(): string {
+    const raw = (import.meta.env.VITE_WS_URL as string | undefined)?.trim();
+    if (raw) {
+      try {
+        const normalized = raw
+          .replace(/^https:\/\//i, 'wss://')
+          .replace(/^http:\/\//i, 'ws://');
+        const url = new URL(normalized);
+        if (url.pathname === '' || url.pathname === '/') {
+          url.pathname = '/ws';
+        }
+        return url.toString();
+      } catch {
+        // Fallback to same-origin default if VITE_WS_URL is malformed
+      }
+    }
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     return `${protocol}//${window.location.host}/ws`;
   }
