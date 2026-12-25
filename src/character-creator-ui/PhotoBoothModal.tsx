@@ -451,15 +451,20 @@ export function PhotoBoothModal({
       <div className="w-full max-w-4xl max-h-[92dvh] rounded-3xl bg-[var(--papel)] border-[3px] border-[var(--contorno)] shadow-2xl flex flex-col overflow-hidden">
         {/* Header */}
         <header className="shrink-0 px-4 py-3 bg-[var(--marino)] text-[var(--papel)] border-b-2 border-[var(--contorno)] flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Camera className="w-5 h-5 text-[var(--mostaza)] shrink-0" />
-            <h2
-              id="photo-booth-title"
-              className="text-base sm:text-lg font-extrabold truncate"
-              style={{ fontFamily: 'var(--font-display)' }}
-            >
-              Chibi Photo Booth
-            </h2>
+            <div className="min-w-0">
+              <h2
+                id="photo-booth-title"
+                className="text-base sm:text-lg font-extrabold truncate leading-tight"
+                style={{ fontFamily: 'var(--font-display)' }}
+              >
+                Chibi Photo Booth
+              </h2>
+              <p className="text-[11px] sm:text-xs text-[var(--lavanda)] truncate">
+                Capture &amp; frame your chibi · save transparent or patterned PNG
+              </p>
+            </div>
           </div>
           <button
             type="button"

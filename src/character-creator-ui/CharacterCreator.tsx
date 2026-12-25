@@ -394,11 +394,11 @@ export function CharacterCreator({
           aria-label="Character preview"
           className="h-[34dvh] sm:h-[38dvh] lg:h-full lg:w-[45%] shrink-0 flex flex-col justify-between p-3 sm:p-4 lg:p-6 bg-[var(--papel-sombra)] border-b-2 lg:border-b-0 lg:border-r-2 border-[var(--contorno)] relative"
         >
-          <div className="flex items-center justify-between gap-2 z-10 min-w-0">
-            <span className="text-xs font-semibold text-[var(--contorno-suave)] whitespace-nowrap truncate">
+          <div className="flex items-center justify-between sm:justify-between gap-2 z-10 min-w-0">
+            <span className="hidden sm:inline text-xs font-semibold text-[var(--contorno-suave)] whitespace-nowrap truncate">
               Preview · {bakedSheet.layerCount} layers
             </span>
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto overflow-x-auto max-w-full cc-scroll">
               <button
                 type="button"
                 onClick={handleRandomDrink}
@@ -411,17 +411,17 @@ export function CharacterCreator({
                 aria-label="Hold a random pixel café drink"
               >
                 <CupSoda className="w-3.5 h-3.5 text-[var(--morado)]" />
-                <span className="hidden sm:inline">Drink</span>
+                <span>Drink</span>
               </button>
               <button
                 type="button"
                 onClick={handleOpenPhotoBooth}
                 className="cc-btn cc-btn-soft bg-[var(--papel-claro)] min-h-[38px] sm:min-h-[40px]"
-                title="Open snapshot photo booth"
-                aria-label="Open snapshot photo booth"
+                title="Open Chibi Photo Booth"
+                aria-label="Open Chibi Photo Booth"
               >
                 <Camera className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Booth</span>
+                <span>Photo</span>
               </button>
               <button
                 type="button"

@@ -181,15 +181,42 @@ async function startServer() {
         // Normalize appearance via shared R10 wardrobe rules
         const normalizedLook = normalizeAppearance(msg.look, CHIBI_CHARLA_MANIFEST);
         const uniqueNick = allocateUniqueNick(room, msg.nick);
+
+        // Spread players apart gently if another player already occupies this spot
+        let spawnX = msg.x;
+        let spawnY = msg.y;
+        const isCrowded = (cx: number, cy: number) => {
+          for (const existing of room.values()) {
+            if (!existing.player) continue;
+            if (Math.hypot(existing.player.x - cx, existing.player.y - cy) < 0.1) {
+              return true;
+            }
+          }
+          return false;
+        };
+        if (isCrowded(spawnX, spawnY)) {
+          for (let attempt = 0; attempt < 16; attempt++) {
+            const angle = (attempt * 1.15) + room.size * 0.7;
+            const radius = 0.12 + Math.floor(attempt / 5) * 0.08;
+            const candidateX = Math.max(0.14, Math.min(0.86, Math.round((0.5 + Math.cos(angle) * radius) * 1000) / 1000));
+            const candidateY = Math.max(0.72, Math.min(0.92, Math.round((0.82 + Math.sin(angle) * radius * 0.45) * 1000) / 1000));
+            if (!isCrowded(candidateX, candidateY)) {
+              spawnX = candidateX;
+              spawnY = candidateY;
+              break;
+            }
+          }
+        }
+
         const player: PlayerSnapshot = {
           id: record.id,
           nick: uniqueNick,
           look: normalizedLook,
-          x: msg.x,
-          y: msg.y,
-          tx: msg.x,
-          ty: msg.y,
-          facing: msg.facing ?? 'right',
+          x: spawnX,
+          y: spawnY,
+          tx: spawnX,
+          ty: spawnY,
+          facing: spawnX > 0.5 ? 'left' : (msg.facing ?? 'right'),
           emote: null,
           joinedAt: now,
         };

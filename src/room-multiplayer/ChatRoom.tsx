@@ -13,6 +13,7 @@ import {
   LogOut,
   MessageSquare,
   Music2,
+  RotateCw,
   Send,
   Shirt,
   Sparkles,
@@ -56,6 +57,7 @@ import {
 } from './room-config';
 import { DiagOverlay, type DiagMetrics } from '../diagnostics/DiagOverlay';
 import { soundFx } from '../shared/ui/sound-fx';
+import { useOrientationToggle } from '../shared/ui/useOrientationToggle';
 import { CAFE_STAMPS, LoyaltyStampModal } from './LoyaltyStampModal';
 import { PhotoBoothModal } from '../character-creator-ui/PhotoBoothModal';
 
@@ -195,6 +197,7 @@ export function ChatRoom({
   const [chatText, setChatText] = useState('');
   const [chatLog, setChatLog] = useState<ChatLogItem[]>([]);
   const [chatDrawerOpen, setChatDrawerOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [rateNotice, setRateNotice] = useState<string | null>(null);
   const [copiedLink, setCopiedLink] = useState(false);
   const [muted, setMuted] = useState(soundFx.isMuted());
@@ -207,6 +210,7 @@ export function ChatRoom({
   const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   const [isSitting, setIsSitting] = useState(false);
   const [dpadOpen, setDpadOpen] = useState(false);
+  const { isLandscape, cssRotated, toggleOrientation } = useOrientationToggle();
   const [diagMetrics, setDiagMetrics] = useState<DiagMetrics>({
     fps: 60,
     playerCount: 1,
@@ -240,6 +244,8 @@ export function ChatRoom({
   const collectedStampsRef = useRef<Set<string>>(new Set(['welcome']));
   const stampModalOpenRef = useRef(false);
   stampModalOpenRef.current = stampModalOpen;
+  const chatDrawerOpenRef = useRef(false);
+  chatDrawerOpenRef.current = chatDrawerOpen;
   const chatSentCountRef = useRef(0);
   const walkStepsRef = useRef(0);
 
@@ -415,14 +421,21 @@ export function ChatRoom({
 
       if (msg.type === 'welcome') {
         const oldSelf = entities.get(selfIdRef.current);
+        const serverSelf = msg.players.find((p) => p.id === msg.selfId);
+        const isInitialJoin = !oldSelf || oldSelf.id === 'local-pending';
+
         entities.clear();
         selfIdRef.current = msg.selfId;
         setRoomCapacity(msg.capacity);
 
-        // Preserve local current position across reconnects
-        const keepX = oldSelf?.x ?? spawn.x;
-        const keepY = oldSelf?.y ?? spawn.y;
-        const keepFacing = oldSelf?.facing ?? 'right';
+        // Adopt server-assigned spread spawn on initial join; preserve local position on reconnect
+        const keepX = isInitialJoin ? (serverSelf?.x ?? spawn.x) : oldSelf.x;
+        const keepY = isInitialJoin ? (serverSelf?.y ?? spawn.y) : oldSelf.y;
+        const keepFacing = isInitialJoin
+          ? (serverSelf?.facing ?? 'right')
+          : oldSelf.facing;
+
+        lastSentPosRef.current = { x: keepX, y: keepY };
 
         entities.set(msg.selfId, {
           id: msg.selfId,
@@ -431,8 +444,8 @@ export function ChatRoom({
           baked: oldSelf?.baked ?? baker.bake(normalizedSelfLook),
           x: keepX,
           y: keepY,
-          tx: oldSelf?.tx ?? keepX,
-          ty: oldSelf?.ty ?? keepY,
+          tx: isInitialJoin ? keepX : (oldSelf?.tx ?? keepX),
+          ty: isInitialJoin ? keepY : (oldSelf?.ty ?? keepY),
           facing: keepFacing,
           anim: oldSelf?.anim ?? 'idle',
           animStartedAt: now,
@@ -511,7 +524,12 @@ export function ChatRoom({
           shownAt: now,
           expiresAt: now + duration,
         };
-        if (!sender.isSelf) soundFx.playChime('chat');
+        if (!sender.isSelf) {
+          soundFx.playChime('chat');
+          if (!chatDrawerOpenRef.current) {
+            setUnreadChatCount((c) => Math.min(99, c + 1));
+          }
+        }
         pushChatLine({
           id: `${msg.from}-${msg.at}`,
           nick: msg.nick,
@@ -1028,9 +1046,11 @@ export function ChatRoom({
     if (!canvas || !self) return;
 
     const rect = canvas.getBoundingClientRect();
-    const cx = e.clientX - rect.left;
-    const cy = e.clientY - rect.top;
-    const vp = computeRoomViewport(rect.width, rect.height, CAFE_ROOM_CONFIG);
+    const viewW = cssRotated ? canvas.clientWidth : rect.width;
+    const viewH = cssRotated ? canvas.clientHeight : rect.height;
+    const cx = cssRotated ? e.clientY - rect.top : e.clientX - rect.left;
+    const cy = cssRotated ? rect.right - e.clientX : e.clientY - rect.top;
+    const vp = computeRoomViewport(viewW, viewH, CAFE_ROOM_CONFIG);
 
     const rawX = (cx - vp.ox) / vp.rw;
     const rawY = (cy - vp.oy) / vp.rh;
@@ -1104,6 +1124,10 @@ export function ChatRoom({
     e.preventDefault();
     const clean = chatText.trim().slice(0, MAX_CHAT_LENGTH);
     if (!clean) return;
+    if (connStateRef.current !== 'connected') {
+      showNotice('Reconnecting… message not sent yet', 2000);
+      return;
+    }
     transportRef.current?.sendChat(clean);
     setChatText('');
     chatSentCountRef.current += 1;
@@ -1143,6 +1167,20 @@ export function ChatRoom({
     setMuted(next);
   };
 
+  const handleToggleOrientation = async () => {
+    const nextLandscape = await toggleOrientation();
+    soundFx.playPop();
+    showNotice(nextLandscape ? 'Landscape view' : 'Portrait view', 1500);
+  };
+
+  const handleToggleChatDrawer = () => {
+    setChatDrawerOpen((open) => {
+      const next = !open;
+      if (next) setUnreadChatCount(0);
+      return next;
+    });
+  };
+
   const pressDpadKey = (key: string) => {
     keysPressedRef.current.add(key);
   };
@@ -1175,23 +1213,20 @@ export function ChatRoom({
           : 'Offline';
 
   return (
-    <div className="cc-shell relative">
+    <div className={`cc-shell relative ${cssRotated ? 'cc-force-landscape' : ''}`}>
       {showDiag && <DiagOverlay metrics={diagMetrics} />}
 
       {/* Slim Navy Top Bar */}
       <header className="cc-topbar z-20">
-        <div className="flex items-center gap-2 min-w-0 flex-1 sm:flex-initial">
-          <span className="cc-brand text-base sm:text-lg">ChibiCharla</span>
+        <div className="flex items-center gap-2 min-w-0 flex-1">
+          <span className="cc-brand text-base sm:text-lg shrink-0">ChibiCharla</span>
           <span className="text-[var(--lavanda)]/50 hidden sm:inline" aria-hidden="true">
             ·
           </span>
-          <span className="text-xs sm:text-sm font-semibold text-[var(--lavanda)] whitespace-nowrap truncate max-w-[90px] sm:max-w-none">
+          <span className="text-xs sm:text-sm font-semibold text-[var(--lavanda)] whitespace-nowrap truncate max-w-[96px] sm:max-w-none">
             {roomCode}
           </span>
-        </div>
-
-        <div className="flex items-center gap-2 sm:gap-3 text-xs text-[var(--papel)]/90 whitespace-nowrap shrink-0">
-          <span className="flex items-center gap-1.5 font-semibold tabular-nums">
+          <span className="flex items-center gap-1.5 text-xs text-[var(--papel)]/90 font-semibold tabular-nums whitespace-nowrap shrink-0 ml-1">
             <span
               className="w-2 h-2 rounded-full shrink-0"
               style={{
@@ -1202,7 +1237,7 @@ export function ChatRoom({
             />
             <span className="hidden md:inline">{statusLabel}</span>
           </span>
-          <span className="flex items-center gap-1 font-semibold tabular-nums">
+          <span className="flex items-center gap-1 text-xs text-[var(--papel)]/90 font-semibold tabular-nums whitespace-nowrap shrink-0">
             <Users className="w-3.5 h-3.5 text-[var(--lavanda)]" />
             <span>
               {playerCount}/{roomCapacity}
@@ -1210,83 +1245,35 @@ export function ChatRoom({
           </span>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={handleCopyInvite}
-            className="cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-3 text-xs"
-            aria-label="Copy room invite link"
-            title="Copy room invite link"
-          >
-            {copiedLink ? <Check className="w-4 h-4 sm:w-3.5 sm:h-3.5" /> : <Copy className="w-4 h-4 sm:w-3.5 sm:h-3.5" />}
-            <span className="hidden sm:inline">{copiedLink ? 'Copied' : 'Invite'}</span>
-          </button>
-          <button
-            type="button"
-            onClick={onEditOutfit}
-            className="cc-btn cc-btn-accent px-2.5 sm:px-3"
-            aria-label="Change outfit"
-            title="Change outfit"
-          >
-            <Shirt className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
-            <span className="hidden sm:inline">Outfit</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setPhotoBoothOpen(true);
-              soundFx.playPop();
-            }}
-            className="cc-btn cc-btn-ghost cc-btn-icon text-xs"
-            aria-label="Open chibi photo booth"
-            title="Photo booth"
-          >
-            <Camera className="w-4 h-4" />
-          </button>
-          <button
-            type="button"
-            onClick={handleOpenStampCard}
-            className="relative cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-2.5 text-xs"
-            aria-label={`Open loyalty stamp card (${collectedStamps.length} of ${CAFE_STAMPS.length})`}
-            title="Café stamp card"
-          >
-            <Stamp className="w-4 h-4 sm:w-3.5 sm:h-3.5 text-[var(--mostaza)]" />
-            <span className="hidden sm:inline tabular-nums">
-              {collectedStamps.length}/{CAFE_STAMPS.length}
-            </span>
-            {stampUnseen && (
-              <span
-                className="w-2 h-2 rounded-full bg-[var(--mostaza)] border border-[var(--marino)] absolute top-1 right-1"
-                aria-hidden="true"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={handleToggleLofi}
-            className={`cc-btn cc-btn-icon text-xs ${
-              lofiPlaying
+            onClick={handleToggleOrientation}
+            className={`lg:hidden cc-btn text-xs px-2.5 ${
+              isLandscape
                 ? 'bg-[var(--mostaza)] text-[var(--contorno)] border border-[var(--contorno)]'
                 : 'cc-btn-ghost'
             }`}
-            aria-label={lofiPlaying ? 'Turn off cozy lo-fi music' : 'Play cozy lo-fi music'}
-            aria-pressed={lofiPlaying}
-            title={lofiPlaying ? 'Stop lo-fi synth' : 'Play cozy lo-fi synth'}
+            aria-label={isLandscape ? 'Switch to portrait orientation' : 'Switch to landscape orientation'}
+            aria-pressed={isLandscape}
+            title={isLandscape ? 'Switch to portrait' : 'Rotate to landscape'}
           >
-            <Music2 className="w-4 h-4" />
+            <RotateCw className="w-4 h-4" />
+            <span className="hidden sm:inline">{isLandscape ? 'Portrait' : 'Landscape'}</span>
           </button>
           <button
             type="button"
             onClick={handleToggleMute}
             className="cc-btn cc-btn-ghost cc-btn-icon"
             aria-label={muted ? 'Unmute sounds' : 'Mute sounds'}
+            title={muted ? 'Unmute sounds' : 'Mute sounds'}
           >
             {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
           </button>
           <button
             type="button"
             onClick={onLeave}
-            className="cc-btn cc-btn-ghost cc-btn-icon sm:w-auto sm:px-3 text-xs text-[var(--rubor)]"
+            className="cc-btn cc-btn-ghost px-2.5 sm:px-3 text-xs text-[var(--rubor)]"
             aria-label="Leave room"
           >
             <LogOut className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
@@ -1303,6 +1290,81 @@ export function ChatRoom({
           className="w-full h-full block cursor-pointer touch-none"
           aria-label="Live cafe room. Click or tap the floor to walk, or use WASD and arrow keys."
         />
+
+        {/* Clearly labeled floating room toolbar (scroll-safe on narrow phones) */}
+        <div
+          role="toolbar"
+          aria-label="Café room tools"
+          className="absolute top-2.5 left-[max(0.625rem,var(--safe-left))] right-[max(0.625rem,var(--safe-right))] lg:right-auto z-20 flex items-center gap-1.5 overflow-x-auto cc-scroll pb-1 pointer-events-auto"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              setPhotoBoothOpen(true);
+              soundFx.playPop();
+            }}
+            className="cc-tool-chip"
+            aria-label="Open Chibi Photo Booth"
+            title="Capture & frame your chibi as a PNG"
+          >
+            <Camera className="w-3.5 h-3.5 text-[var(--morado)]" />
+            <span>Photo</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenStampCard}
+            className="relative cc-tool-chip"
+            aria-label={`Open loyalty stamp card (${collectedStamps.length} of ${CAFE_STAMPS.length})`}
+            title="View your ephemeral café loyalty stamps"
+          >
+            <Stamp className="w-3.5 h-3.5 text-[var(--mostaza)]" />
+            <span>Stamps</span>
+            <span className="tabular-nums opacity-75">
+              {collectedStamps.length}/{CAFE_STAMPS.length}
+            </span>
+            {stampUnseen && (
+              <span
+                className="w-2 h-2 rounded-full bg-[var(--mostaza)] border border-[var(--contorno)] absolute top-1 right-1"
+                aria-hidden="true"
+              />
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={onEditOutfit}
+            className="cc-tool-chip"
+            aria-label="Change outfit"
+            title="Edit your chibi outfit"
+          >
+            <Shirt className="w-3.5 h-3.5 text-[var(--marino)]" />
+            <span>Outfit</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleLofi}
+            className={`cc-tool-chip ${lofiPlaying ? 'cc-tool-chip-active' : ''}`}
+            aria-label={lofiPlaying ? 'Turn off cozy lo-fi music' : 'Play cozy lo-fi music'}
+            aria-pressed={lofiPlaying}
+            title={lofiPlaying ? 'Stop lo-fi café synth' : 'Play cozy lo-fi café synth'}
+          >
+            <Music2 className="w-3.5 h-3.5" />
+            <span>Lo-Fi</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopyInvite}
+            className="cc-tool-chip"
+            aria-label="Copy room invite link"
+            title="Copy room invite link"
+          >
+            {copiedLink ? (
+              <Check className="w-3.5 h-3.5 text-[var(--oliva)]" />
+            ) : (
+              <Copy className="w-3.5 h-3.5" />
+            )}
+            <span>{copiedLink ? 'Copied' : 'Invite'}</span>
+          </button>
+        </div>
 
         {/* Quiet control hint tucked gently in top-right corner on desktop */}
         <div className="pointer-events-none hidden lg:flex items-center gap-2 absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-[var(--papel-claro)]/85 text-[var(--contorno)] text-xs font-semibold border border-[var(--contorno)]/20">
@@ -1395,7 +1457,7 @@ export function ChatRoom({
 
         {/* Transient Rate-Limit / Notice Banner */}
         {rateNotice && (
-          <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-4 py-1.5 rounded-xl bg-[var(--marino)] text-[var(--papel)] text-xs font-bold shadow-md truncate">
+          <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-[92%] px-4 py-1.5 rounded-xl bg-[var(--marino)] text-[var(--papel)] text-xs font-bold shadow-md truncate">
             {rateNotice}
           </div>
         )}
@@ -1537,7 +1599,7 @@ export function ChatRoom({
               aria-label="Grab a random pixel café drink"
             >
               <CupSoda className="w-4 h-4 text-[var(--morado)]" />
-              <span className="hidden md:inline">Drink</span>
+              <span>Drink</span>
             </button>
             {heldDrink && (
               <button
@@ -1568,16 +1630,21 @@ export function ChatRoom({
             </button>
             <button
               type="button"
-              onClick={() => setChatDrawerOpen((o) => !o)}
-              className={`cc-btn cc-btn-soft ${
+              onClick={handleToggleChatDrawer}
+              className={`relative cc-btn cc-btn-soft ${
                 chatDrawerOpen
                   ? 'bg-[var(--lavanda)] text-[var(--contorno)] border-[var(--contorno)]'
                   : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)]'
               }`}
-              aria-label="Toggle chat log"
+              aria-label={`Toggle chat log${unreadChatCount > 0 ? ` (${unreadChatCount} unread)` : ''}`}
             >
               <MessageSquare className="w-4 h-4" />
               <span className="hidden md:inline">Log</span>
+              {unreadChatCount > 0 && !chatDrawerOpen && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[var(--morado)] text-[var(--papel)] text-[10px] font-extrabold leading-[18px] text-center tabular-nums">
+                  {unreadChatCount}
+                </span>
+              )}
             </button>
           </div>
         </div>

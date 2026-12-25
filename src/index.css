@@ -91,6 +91,42 @@
     color: var(--contorno);
   }
 
+  .cc-force-landscape {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: 100dvh;
+    height: 100vw;
+    max-width: none;
+    transform: translate(-50%, -50%) rotate(90deg);
+    transform-origin: center center;
+    z-index: 40;
+  }
+
+  .cc-tool-chip {
+    min-height: 36px;
+    padding: 0 0.625rem;
+    border-radius: 0.75rem;
+    background-color: rgba(255, 250, 242, 0.92);
+    color: var(--contorno);
+    border: 2px solid rgba(58, 37, 32, 0.35);
+    font-size: 0.75rem;
+    font-weight: 800;
+    box-shadow: 0 2px 6px rgba(58, 37, 32, 0.12);
+    backdrop-filter: blur(4px);
+  }
+
+  .cc-tool-chip:hover:not(:disabled) {
+    background-color: var(--papel-claro);
+    border-color: var(--contorno);
+  }
+
+  .cc-tool-chip-active {
+    background-color: var(--mostaza);
+    color: var(--contorno);
+    border-color: var(--contorno);
+  }
+
   .cc-topbar {
     flex-shrink: 0;
     min-height: 3.5rem;
