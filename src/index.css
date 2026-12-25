@@ -104,7 +104,7 @@
   }
 
   .cc-tool-chip {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 0.625rem;
     border-radius: 0.75rem;
     background-color: rgba(255, 250, 242, 0.92);
@@ -247,9 +247,9 @@
 
   .cc-tab {
     min-height: 44px;
-    padding: 0 0.95rem;
+    padding: 0 0.7rem;
     border-radius: 0.75rem;
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
     font-weight: 700;
     white-space: nowrap;
     flex-shrink: 0;
@@ -426,6 +426,10 @@
       width: 2.75rem;
       height: 2.75rem;
       min-width: 2.75rem;
+    }
+
+    .cc-tool-chip {
+      min-height: 44px;
     }
   }
 }

@@ -2,6 +2,7 @@ import http from 'http';
 import path from 'path';
 import fs from 'fs';
 import { randomUUID } from 'crypto';
+import { fileURLToPath } from 'url';
 import express from 'express';
 import { WebSocket, WebSocketServer } from 'ws';
 import {
@@ -110,20 +111,49 @@ function removeClientFromRoom(record: ClientRecord): void {
   }
 }
 
-async function startServer() {
+export interface ChibiCharlaRuntimeOptions {
+  serveStatic?: boolean;
+  attachVite?: boolean;
+}
+
+export async function createChibiCharlaRuntime(
+  options: ChibiCharlaRuntimeOptions = {}
+): Promise<{ app: express.Express; server: http.Server; wss: WebSocketServer }> {
+  const serveStatic = options.serveStatic ?? true;
+  const attachVite = options.attachVite ?? true;
   const app = express();
   const server = http.createServer(app);
   const wss = new WebSocketServer({
-    server,
-    path: '/ws',
+    noServer: true,
     maxPayload: 16 * 1024, // 16 KB strict payload ceiling
   });
 
-  // Minimal ephemeral health endpoint (no chat/user data ever exposed)
-  app.get('/api/health', (_req, res) => {
+  server.on('upgrade', (req, socket, head) => {
+    const pathname = (req.url ?? '').split('?')[0];
+    const allowed =
+      pathname === '/ws' ||
+      pathname === '/api/realtime' ||
+      pathname === '/api/realtime/' ||
+      pathname === '/api' ||
+      pathname === '/api/';
+    if (!allowed) {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      wss.emit('connection', ws, req);
+    });
+  });
+
+  const sendHealth = (_req: express.Request, res: express.Response) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.json({ ok: true, mode: 'ephemeral' });
-  });
+  };
+
+  // Minimal ephemeral health endpoint (no chat/user data ever exposed)
+  app.get('/api/health', sendHealth);
+  app.get('/health', sendHealth);
+  app.get('/api/realtime', sendHealth);
 
   wss.on('connection', (ws) => {
     const record: ClientRecord = {
@@ -406,15 +436,27 @@ async function startServer() {
   }, 25000);
   wss.on('close', () => clearInterval(heartbeat));
 
-  const isProd = process.env.NODE_ENV === 'production';
+  const entry = (process.argv[1] ?? '').replace(/\\/g, '/');
+  const isProd =
+    process.env.NODE_ENV === 'production' ||
+    entry.endsWith('/dist/server.js');
   const distDir = path.resolve(process.cwd(), 'dist');
   const publicDir = path.resolve(process.cwd(), 'public');
 
-  if (fs.existsSync(publicDir)) {
-    app.use(express.static(publicDir, { maxAge: '1h' }));
+  if (serveStatic && fs.existsSync(publicDir)) {
+    app.use(
+      express.static(publicDir, {
+        maxAge: '1h',
+        setHeaders(res, filePath) {
+          if (filePath.endsWith('.webp') || filePath.endsWith('.png') || filePath.endsWith('.jpg')) {
+            res.setHeader('Cache-Control', 'public, max-age=86400');
+          }
+        },
+      })
+    );
   }
 
-  if (!isProd) {
+  if (attachVite && !isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -443,20 +485,43 @@ async function startServer() {
     });
 
     app.use(vite.middlewares);
-  } else if (fs.existsSync(distDir)) {
+  } else if (serveStatic && fs.existsSync(distDir)) {
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }
 
+  return { app, server, wss };
+}
+
+function isDirectRun(): boolean {
+  const entry = (process.argv[1] ?? '').replace(/\\/g, '/');
+  if (!entry) return false;
+  try {
+    const selfPath = fileURLToPath(import.meta.url).replace(/\\/g, '/');
+    if (path.resolve(entry) === path.resolve(selfPath)) return true;
+  } catch {
+    // Bundled or hosted environments may not expose a matching module path.
+  }
+  return (
+    entry.endsWith('/server.ts') ||
+    entry.endsWith('/server.js') ||
+    entry.endsWith('/dist/server.js')
+  );
+}
+
+async function startServer() {
+  const { server } = await createChibiCharlaRuntime();
   const port = Number(process.env.PORT || 3000);
   server.listen(port, '0.0.0.0', () => {
     console.log(`ChibiCharla ephemeral server listening on http://0.0.0.0:${port}`);
   });
 }
 
-startServer().catch((err) => {
-  console.error('Failed to start ChibiCharla server:', err);
-  process.exit(1);
-});
+if (isDirectRun()) {
+  startServer().catch((err) => {
+    console.error('Failed to start ChibiCharla server:', err);
+    process.exit(1);
+  });
+}

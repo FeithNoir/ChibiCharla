@@ -288,6 +288,8 @@ export default function App() {
             src={CAFE_ROOM_CONFIG.backgroundUrl}
             alt="Warm sunlit storybook café interior"
             className="w-full h-full object-cover object-bottom"
+            decoding="async"
+            fetchPriority="high"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#3a2520]/25 via-transparent to-transparent pointer-events-none" />
           <div className="absolute inset-0 pointer-events-none">

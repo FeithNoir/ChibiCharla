@@ -2,5 +2,5 @@
   "name": "ChibiCharla",
   "description": "An ephemeral layered chibi character creator and live 2D café hangout room with overhead speech bubbles, emotes, and zero persistence.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

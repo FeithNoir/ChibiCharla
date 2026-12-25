@@ -134,8 +134,48 @@ export class CharacterSheetBaker {
   }
 
   preloadRealAssets(): void {
+    this.requestAppearanceAssets(this.manifest.defaults);
+    if (typeof window === 'undefined') return;
+
+    const loadRest = () => {
+      for (const item of this.manifest.items) {
+        if (item.assetUrl) {
+          this.imageLoader.request(item.assetUrl);
+        }
+      }
+    };
+
+    const idle = window.requestIdleCallback?.bind(window);
+    if (idle) {
+      idle(() => loadRest(), { timeout: 1800 });
+    } else {
+      window.setTimeout(loadRest, 350);
+    }
+  }
+
+  requestAppearanceAssets(appearance: CharacterAppearance): void {
+    const selectedIds = new Set(
+      [
+        appearance.eyes,
+        appearance.mouth,
+        appearance.hair,
+        appearance.head,
+        appearance.top,
+        appearance.hands,
+        appearance.bottom,
+        appearance.underwearBottom,
+        appearance.shoes,
+        appearance.onepiece,
+      ].filter((id): id is string => Boolean(id))
+    );
+
     for (const item of this.manifest.items) {
-      if (item.assetUrl) {
+      if (!item.assetUrl) continue;
+      if (
+        item.category === 'body' ||
+        item.category === 'underwearTop' ||
+        selectedIds.has(item.id)
+      ) {
         this.imageLoader.request(item.assetUrl);
       }
     }
@@ -381,6 +421,7 @@ export class CharacterSheetBaker {
    */
   bake(rawAppearance: CharacterAppearance, overrideSpec?: SpriteGridSpec): BakedCharacterSheet {
     const appearance = normalizeAppearance(rawAppearance, this.manifest);
+    this.requestAppearanceAssets(appearance);
     const spec = overrideSpec ?? this.provider.getSpec();
     const realBaseSheet = this.getRealBaseCanvas(spec);
     const alignMode = realBaseSheet ? 'aligned-to-real-base' : 'fallback';

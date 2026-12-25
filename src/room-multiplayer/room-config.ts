@@ -15,7 +15,7 @@ export interface RoomConfig {
 
 export const CAFE_ROOM_CONFIG: RoomConfig = {
   id: 'woodheart-cafe',
-  backgroundUrl: '/src/assets/images/chibi_cafe_room_bg_1798063377381.jpg',
+  backgroundUrl: '/assets/cafe/cafe-room.webp',
   aspectWidth: 16,
   aspectHeight: 9,
   // Carefully traced along the open honey-oak plank floor in chibi_cafe_room_bg

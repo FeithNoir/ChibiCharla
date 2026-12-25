@@ -501,7 +501,7 @@ export function CharacterCreator({
             <div
               role="tablist"
               aria-label="Wardrobe categories"
-              className="flex items-center gap-1.5 overflow-x-auto pb-1 cc-scroll"
+              className="flex items-center gap-1.5 overflow-x-auto pb-1 pr-2 cc-scroll"
             >
               {CREATOR_TABS.map((tab) => {
                 const isActive = activeTab === tab.id;

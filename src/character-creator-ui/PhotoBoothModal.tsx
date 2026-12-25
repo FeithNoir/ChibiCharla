@@ -583,7 +583,7 @@ export function PhotoBoothModal({
                       setFrame(item.id);
                       soundFx.playPop();
                     }}
-                    className={`cc-btn min-h-[40px] px-2 rounded-xl border-2 text-xs font-bold ${
+                    className={`cc-btn min-h-[44px] px-2 rounded-xl border-2 text-xs font-bold ${
                       frame === item.id
                         ? 'bg-[var(--marino)] text-[var(--papel)] border-[var(--contorno)]'
                         : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)] border-[var(--contorno)]/20'
@@ -610,7 +610,7 @@ export function PhotoBoothModal({
                         setCrop(mode);
                         soundFx.playPop();
                       }}
-                      className={`cc-btn min-h-[30px] px-2.5 rounded-lg text-[11px] font-bold ${
+                      className={`cc-btn min-h-[44px] px-2.5 rounded-lg text-[11px] font-bold ${
                         crop === mode
                           ? 'bg-[var(--morado)] text-white'
                           : 'bg-[var(--papel-sombra)] text-[var(--contorno-suave)]'
@@ -625,7 +625,7 @@ export function PhotoBoothModal({
                       setFacing((f) => (f === 'right' ? 'left' : 'right'));
                       soundFx.playPop();
                     }}
-                    className="cc-btn cc-btn-soft min-h-[30px] min-w-[30px] px-1.5"
+                    className="cc-btn cc-btn-soft min-h-[44px] min-w-[44px] px-1.5"
                     aria-label="Flip character"
                     title="Flip character"
                   >
@@ -642,7 +642,7 @@ export function PhotoBoothModal({
                       setPose(p.id);
                       soundFx.playPop();
                     }}
-                    className={`cc-btn min-h-[38px] px-3 rounded-xl border text-xs font-bold ${
+                    className={`cc-btn min-h-[44px] px-3 rounded-xl border text-xs font-bold ${
                       pose === p.id
                         ? 'bg-[var(--marino)] text-[var(--papel)] border-[var(--contorno)]'
                         : 'bg-[var(--papel-claro)] text-[var(--contorno-suave)] border-[var(--contorno)]/20'

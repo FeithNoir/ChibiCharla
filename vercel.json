@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "buildCommand": "npx vite build",
+  "outputDirectory": "dist",
+  "rewrites": [
+    { "source": "/ws", "destination": "/api/realtime" },
+    { "source": "/api/health", "destination": "/api/realtime" }
+  ],
+  "functions": {
+    "api/realtime.ts": {
+      "maxDuration": 300
+    }
+  }
+}
