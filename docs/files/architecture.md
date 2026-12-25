@@ -121,7 +121,7 @@ Rooms are in-memory. A single Node process keeps every player in a room on the s
 - Animation pauses when `document.hidden` is true.
 - Mobile rendering caps near 30 fps; desktop may use the full refresh rate.
 - `prefers-reduced-motion` reduces decorative idle motion.
-- Duplicate `aistudio` uploads stay out of `public/` so clones and deploys do not ship a second 145 MB copy of the wardrobe.
+- Ship each wardrobe sheet once from `/public/assets/**`. Do not keep a second copy of the same PNGs in the public tree.
 
 ## 8. Change Checklist
 

@@ -463,7 +463,6 @@ export async function createChibiCharlaRuntime(
         middlewareMode: true,
         hmr: false,
         ws: false,
-        watch: process.env.DISABLE_HMR === 'true' ? null : {},
       },
       appType: 'spa',
     });

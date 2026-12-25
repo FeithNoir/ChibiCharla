@@ -62,7 +62,7 @@ npm install
 npm run dev
 ```
 
-`package-lock.json` is the verified lockfile. `bun.lock` remains in the repo for Bun users; refresh it with `bun install` after dependency changes.
+`package-lock.json` is the verified lockfile.
 
 Open [http://localhost:3000](http://localhost:3000). Create a character, enter a room code, then open the same room in a second window to see both chibis.
 
