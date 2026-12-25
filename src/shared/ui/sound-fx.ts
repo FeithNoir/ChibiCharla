@@ -162,6 +162,38 @@ class SoundFxManager {
     });
   }
 
+  playShutter(): void {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Crisp dual-click mechanical shutter
+    [0, 0.045].forEach((delay, idx) => {
+      const len = Math.floor(ctx.sampleRate * 0.032);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = idx === 0 ? 2200 : 1600;
+      bp.Q.value = 1.4;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(idx === 0 ? 0.14 : 0.1, now + delay);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + 0.035);
+
+      src.connect(bp);
+      bp.connect(gain);
+      gain.connect(this.getOutputNode(ctx));
+      src.start(now + delay);
+    });
+  }
+
   private createVinylNoiseBuffer(ctx: AudioContext): AudioBuffer {
     const seconds = 2;
     const len = Math.floor(ctx.sampleRate * seconds);

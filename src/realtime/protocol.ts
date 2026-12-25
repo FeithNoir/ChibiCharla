@@ -16,6 +16,10 @@ export type EmoteType = z.infer<typeof EmoteSchema>;
 export const FacingSchema = z.enum(['left', 'right']);
 export type FacingDir = z.infer<typeof FacingSchema>;
 
+export const CafeDrinkIdSchema = z
+  .enum(['matcha', 'boba', 'strawberry', 'espresso', 'cream-soda', 'taro'])
+  .nullable();
+
 export const RoomCodeSchema = z
   .string()
   .trim()
@@ -55,6 +59,7 @@ export interface PlayerSnapshot {
   ty: number;
   facing: FacingDir;
   emote: EmoteType | null;
+  drink?: z.infer<typeof CafeDrinkIdSchema>;
   joinedAt: number;
 }
 
@@ -68,6 +73,7 @@ export const PlayerSnapshotSchema = z.object({
   ty: NormalizedCoordSchema,
   facing: FacingSchema,
   emote: EmoteSchema.nullable(),
+  drink: CafeDrinkIdSchema.optional(),
   joinedAt: z.number().finite(),
 });
 
@@ -108,6 +114,11 @@ export const ClientMessageSchema = z.discriminatedUnion('type', [
     v: z.literal(REALTIME_PROTOCOL_VERSION),
     type: z.literal('look'),
     look: CharacterAppearanceSchema,
+  }),
+  z.object({
+    v: z.literal(REALTIME_PROTOCOL_VERSION),
+    type: z.literal('drink'),
+    drink: CafeDrinkIdSchema,
   }),
   z.object({
     v: z.literal(REALTIME_PROTOCOL_VERSION),
@@ -179,6 +190,12 @@ export const ServerMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('look'),
     from: z.string(),
     look: CharacterAppearanceSchema,
+  }),
+  z.object({
+    v: z.literal(REALTIME_PROTOCOL_VERSION),
+    type: z.literal('drink'),
+    from: z.string(),
+    drink: CafeDrinkIdSchema,
   }),
   z.object({
     v: z.literal(REALTIME_PROTOCOL_VERSION),

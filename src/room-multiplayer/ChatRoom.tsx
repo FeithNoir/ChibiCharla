@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Camera,
   Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Copy,
+  CupSoda,
   Gamepad2,
   Hand,
   LogOut,
@@ -23,12 +25,16 @@ import {
 import {
   type AnimationState,
   type BakedCharacterSheet,
+  type CafeDrinkId,
   type CharacterAppearance,
   type CharacterManifest,
   CharacterSheetBaker,
   drawBakedCharacterFrame,
+  drawHeldPixelDrink,
+  getCafeDrinkById,
   getFrameForState,
   normalizeAppearance,
+  pickRandomCafeDrink,
 } from '../character-core';
 import {
   type EmoteType,
@@ -51,6 +57,7 @@ import {
 import { DiagOverlay, type DiagMetrics } from '../diagnostics/DiagOverlay';
 import { soundFx } from '../shared/ui/sound-fx';
 import { CAFE_STAMPS, LoyaltyStampModal } from './LoyaltyStampModal';
+import { PhotoBoothModal } from '../character-creator-ui/PhotoBoothModal';
 
 interface LiveBubble {
   text: string;
@@ -71,6 +78,7 @@ interface LiveEntity {
   anim: AnimationState;
   animStartedAt: number;
   bubble: LiveBubble | null;
+  drink: CafeDrinkId | null;
   isSelf: boolean;
 }
 
@@ -195,6 +203,8 @@ export function ChatRoom({
   const [stampCardNumber, setStampCardNumber] = useState(1);
   const [collectedStamps, setCollectedStamps] = useState<string[]>(['welcome']);
   const [stampUnseen, setStampUnseen] = useState(false);
+  const [heldDrink, setHeldDrink] = useState<CafeDrinkId | null>(null);
+  const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   const [isSitting, setIsSitting] = useState(false);
   const [dpadOpen, setDpadOpen] = useState(false);
   const [diagMetrics, setDiagMetrics] = useState<DiagMetrics>({
@@ -345,6 +355,7 @@ export function ChatRoom({
       anim: 'idle',
       animStartedAt: performance.now(),
       bubble: null,
+      drink: null,
       isSelf: true,
     };
     selfIdRef.current = 'local-pending';
@@ -363,6 +374,7 @@ export function ChatRoom({
           existing.tx = snap.tx;
           existing.ty = snap.ty;
           existing.facing = snap.facing;
+          existing.drink = snap.drink ?? null;
         }
         return;
       }
@@ -379,6 +391,7 @@ export function ChatRoom({
         anim: snap.emote === 'sit' ? 'sit' : 'idle',
         animStartedAt: performance.now(),
         bubble: null,
+        drink: snap.drink ?? null,
         isSelf,
       });
     };
@@ -424,6 +437,7 @@ export function ChatRoom({
           anim: oldSelf?.anim ?? 'idle',
           animStartedAt: now,
           bubble: oldSelf?.bubble ?? null,
+          drink: oldSelf?.drink ?? null,
           isSelf: true,
         });
 
@@ -528,6 +542,13 @@ export function ChatRoom({
         const cleanLook = normalizeAppearance(msg.look, manifest);
         sender.look = cleanLook;
         sender.baked = baker.bake(cleanLook);
+        return;
+      }
+
+      if (msg.type === 'drink') {
+        const sender = entities.get(msg.from);
+        if (!sender) return;
+        sender.drink = msg.drink ?? null;
         return;
       }
 
@@ -891,6 +912,19 @@ export function ChatRoom({
                 entity.facing
               );
 
+              if (entity.drink) {
+                drawHeldPixelDrink(
+                  ctx,
+                  entity.drink,
+                  entity.anim,
+                  frame.col,
+                  px,
+                  py,
+                  charH,
+                  entity.facing
+                );
+              }
+
               charPositions.push({ entity, px, py, charH });
             }
 
@@ -1048,6 +1082,24 @@ export function ChatRoom({
     triggerEmote(isSitting ? 'stand' : 'sit');
   };
 
+  const handleRandomDrink = () => {
+    const picked = pickRandomCafeDrink(heldDrink);
+    setHeldDrink(picked.id);
+    const self = entitiesRef.current.get(selfIdRef.current);
+    if (self) self.drink = picked.id;
+    transportRef.current?.sendDrink(picked.id);
+    soundFx.playPop();
+    showNotice(`Holding ${picked.label}`, 1800);
+  };
+
+  const handleDropDrink = () => {
+    setHeldDrink(null);
+    const self = entitiesRef.current.get(selfIdRef.current);
+    if (self) self.drink = null;
+    transportRef.current?.sendDrink(null);
+    soundFx.playPop();
+  };
+
   const handleSendChat = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = chatText.trim().slice(0, MAX_CHAT_LENGTH);
@@ -1178,6 +1230,18 @@ export function ChatRoom({
           >
             <Shirt className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
             <span className="hidden sm:inline">Outfit</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPhotoBoothOpen(true);
+              soundFx.playPop();
+            }}
+            className="cc-btn cc-btn-ghost cc-btn-icon text-xs"
+            aria-label="Open chibi photo booth"
+            title="Photo booth"
+          >
+            <Camera className="w-4 h-4" />
           </button>
           <button
             type="button"
@@ -1459,6 +1523,33 @@ export function ChatRoom({
             >
               <span>{isSitting ? 'Stand' : 'Sit'}</span>
             </button>
+            <button
+              type="button"
+              onClick={handleRandomDrink}
+              className={`cc-btn cc-btn-soft ${
+                heldDrink ? 'bg-[var(--lavanda)]/75 border-[var(--contorno)]' : ''
+              }`}
+              title={
+                heldDrink
+                  ? `Holding ${getCafeDrinkById(heldDrink)?.label ?? 'drink'} · tap to swap`
+                  : 'Grab a random pixel café drink'
+              }
+              aria-label="Grab a random pixel café drink"
+            >
+              <CupSoda className="w-4 h-4 text-[var(--morado)]" />
+              <span className="hidden md:inline">Drink</span>
+            </button>
+            {heldDrink && (
+              <button
+                type="button"
+                onClick={handleDropDrink}
+                className="cc-btn cc-btn-soft cc-btn-icon"
+                aria-label="Put drink down"
+                title="Put drink down"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
           <div className="flex items-center gap-1.5">
             <button
@@ -1523,6 +1614,15 @@ export function ChatRoom({
         portraitSheet={portraitSheet}
         onClose={() => setStampModalOpen(false)}
         onStartFreshCard={handleStartFreshCard}
+      />
+
+      <PhotoBoothModal
+        open={photoBoothOpen}
+        baker={baker}
+        appearance={appearance}
+        nickname={nickname.trim() || 'Guest'}
+        initialDrink={heldDrink}
+        onClose={() => setPhotoBoothOpen(false)}
       />
     </div>
   );

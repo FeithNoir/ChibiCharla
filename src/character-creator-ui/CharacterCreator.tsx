@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  Camera,
   Check,
+  CupSoda,
   Download,
   FlipHorizontal2,
   RotateCcw,
@@ -12,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   type AnimationState,
+  type CafeDrinkId,
   type CharacterAppearance,
   type CharacterManifest,
   type ColorSlot,
@@ -23,11 +26,15 @@ import {
   applyItemSelection,
   countVisibleCombinations,
   drawBakedCharacterFrame,
+  drawHeldPixelDrink,
+  getCafeDrinkById,
   getFrameForState,
   getItemsForCategory,
+  pickRandomCafeDrink,
   randomizeAppearance,
 } from '../character-core';
 import { soundFx } from '../shared/ui/sound-fx';
+import { PhotoBoothModal } from './PhotoBoothModal';
 
 type CreatorTabId = 'skin' | SelectableCategory;
 
@@ -92,6 +99,8 @@ export function CharacterCreator({
   const [muted, setMuted] = useState(soundFx.isMuted());
   const [exporting, setExporting] = useState(false);
   const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const [heldDrink, setHeldDrink] = useState<CafeDrinkId | null>(null);
+  const [photoBoothOpen, setPhotoBoothOpen] = useState(false);
   const [assetsVersion, setAssetsVersion] = useState(() => baker.getAssetsVersion());
 
   useEffect(() => {
@@ -104,6 +113,7 @@ export function CharacterCreator({
   const animStartRef = useRef<number>(performance.now());
   const animStateRef = useRef<AnimationState>('idle');
   const facingRef = useRef<'left' | 'right'>('right');
+  const heldDrinkRef = useRef<CafeDrinkId | null>(null);
 
   const bakedSheet = useMemo(
     () => baker.bake(appearance),
@@ -113,6 +123,7 @@ export function CharacterCreator({
   bakedRef.current = bakedSheet;
   animStateRef.current = previewAnim;
   facingRef.current = facing;
+  heldDrinkRef.current = heldDrink;
 
   const comboCount = useMemo(() => countVisibleCombinations(manifest), [manifest]);
   const colorSlot = tabToColorSlot(activeTab);
@@ -212,6 +223,19 @@ export function CharacterCreator({
         facingRef.current
       );
 
+      if (heldDrinkRef.current) {
+        drawHeldPixelDrink(
+          ctx,
+          heldDrinkRef.current,
+          currentAnim,
+          frame.col,
+          centerX,
+          footY,
+          charHeight,
+          facingRef.current
+        );
+      }
+
       ctx.restore();
     };
 
@@ -298,6 +322,19 @@ export function CharacterCreator({
     setMuted(next);
   };
 
+  const handleRandomDrink = () => {
+    const picked = pickRandomCafeDrink(heldDrink);
+    setHeldDrink(picked.id);
+    soundFx.playPop();
+    setExportNotice(`Holding ${picked.label}`);
+    window.setTimeout(() => setExportNotice(null), 1600);
+  };
+
+  const handleOpenPhotoBooth = () => {
+    setPhotoBoothOpen(true);
+    soundFx.playPop();
+  };
+
   const trimmedNick = nickname.trim();
   const canEnter = trimmedNick.length >= 1 && trimmedNick.length <= 20;
 
@@ -362,6 +399,30 @@ export function CharacterCreator({
               Preview · {bakedSheet.layerCount} layers
             </span>
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleRandomDrink}
+                className={`cc-btn cc-btn-soft min-h-[38px] sm:min-h-[40px] ${
+                  heldDrink
+                    ? 'bg-[var(--lavanda)]/65 border-[var(--contorno)]'
+                    : 'bg-[var(--papel-claro)]'
+                }`}
+                title={heldDrink ? `Holding ${getCafeDrinkById(heldDrink)?.label ?? 'drink'} · tap to swap` : 'Hold a random pixel café drink'}
+                aria-label="Hold a random pixel café drink"
+              >
+                <CupSoda className="w-3.5 h-3.5 text-[var(--morado)]" />
+                <span className="hidden sm:inline">Drink</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenPhotoBooth}
+                className="cc-btn cc-btn-soft bg-[var(--papel-claro)] min-h-[38px] sm:min-h-[40px]"
+                title="Open snapshot photo booth"
+                aria-label="Open snapshot photo booth"
+              >
+                <Camera className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Booth</span>
+              </button>
               <button
                 type="button"
                 onClick={handleRandomize}
@@ -673,6 +734,15 @@ export function CharacterCreator({
           </form>
         </section>
       </main>
+
+      <PhotoBoothModal
+        open={photoBoothOpen}
+        baker={baker}
+        appearance={appearance}
+        nickname={nickname}
+        initialDrink={heldDrink}
+        onClose={() => setPhotoBoothOpen(false)}
+      />
     </div>
   );
 }

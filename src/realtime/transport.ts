@@ -26,6 +26,7 @@ export interface RealtimeTransport {
   sendMove(x: number, y: number, tx: number, ty: number, facing: FacingDir): void;
   sendChat(text: string): void;
   sendEmote(emote: EmoteType): void;
+  sendDrink(drink: string | null): void;
   sendLook(look: CharacterAppearance): void;
   sendPing(): void;
   disconnect(): void;
@@ -206,6 +207,14 @@ export class WebSocketRealtimeTransport implements RealtimeTransport {
       v: REALTIME_PROTOCOL_VERSION,
       type: 'emote',
       emote,
+    });
+  }
+
+  sendDrink(drink: string | null): void {
+    this.sendRaw({
+      v: REALTIME_PROTOCOL_VERSION,
+      type: 'drink',
+      drink,
     });
   }
 
